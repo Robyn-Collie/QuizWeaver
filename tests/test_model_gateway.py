@@ -78,8 +78,9 @@ class TestPolicyRules:
         ]:
             assert task in TASK_POLICIES
 
-    def test_unknown_task_uses_general(self):
-        assert required_policy("something_new", {}) == TASK_POLICIES["general"]
+    def test_unknown_task_is_an_error(self):
+        with pytest.raises(ValueError):
+            required_policy("something_new", {})
 
     def test_config_can_tighten(self):
         config = {"gateway": {"task_policies": {"reteach": "local"}}}
@@ -386,3 +387,100 @@ class TestTeacherIdentity:
             assert get_current_teacher() == 5
             flask_app.do_teardown_request()
         assert get_current_teacher() is None
+
+
+# ---------------------------------------------------------------------------
+# Cases found in cross-vendor review
+# ---------------------------------------------------------------------------
+
+
+class TestReviewFindings:
+    def test_unknown_task_fails_closed(self):
+        with pytest.raises(ValueError, match="Unknown task"):
+            required_policy("student-work", {})
+
+    def test_cloud_vendor_cannot_be_tagged_local(self):
+        with pytest.raises(ValueError, match="cannot be tagged local"):
+            get_provider(cfg(policy="local"), web_mode=True, task="student_work")
+
+    def test_cloud_vendor_can_be_declared_zero_retention(self):
+        assert get_provider(cfg(policy="zero-retention"), web_mode=True).route.policy == POLICY_ZERO_RETENTION
+
+    def test_invalid_legacy_policy_rejected(self):
+        with pytest.raises(ValueError):
+            get_provider(cfg(policy="mostly-private"), web_mode=True)
+
+    def test_remote_ollama_not_auto_local(self):
+        config = {"llm": {"provider": "ollama", "mode": "production", "base_url": "http://gpu-box.example.org:11434"}}
+        assert get_provider(config, web_mode=True).route.policy == POLICY_STANDARD
+
+    def test_remote_ollama_can_be_declared_local(self):
+        config = {
+            "llm": {
+                "provider": "ollama",
+                "mode": "production",
+                "base_url": "http://homeserver:11434",
+                "policy": "local",
+            }
+        }
+        assert get_provider(config, web_mode=True).route.policy == POLICY_LOCAL
+
+    def test_unknown_route_setting_rejected(self):
+        bad = {"model": "ollama_chat/phi4", "policy": "local", "fallbacks": ["openai/gpt-4o"]}
+        with pytest.raises(ValueError, match="fallbacks"):
+            available_routes({"llm": {"routes": {"x": bad}}})
+
+    def test_policy_rechecked_at_send_time(self, fake_litellm):
+        provider = get_provider(cfg(), web_mode=True, task="quiz_generation")
+        provider.task = "student_work"
+        with pytest.raises(RoutePolicyError):
+            provider.generate(["Hi"])
+        assert not fake_litellm.calls
+
+    def test_at_cap_with_zero_estimate_refused(self, db_session):
+        session, path = db_session
+        config = {"paths": {"database_file": path}, "gateway": {"default_monthly_cap_usd": 1.0}}
+        record_usage(config, GEMINI_ROUTE, "general", 7, 0, 0, 1.0, 1)
+        with pytest.raises(BudgetExceededError):
+            check_budget(config, GEMINI_ROUTE, 7, estimated_cost=0.0)
+
+    def test_cap_without_ledger_fails_closed(self, monkeypatch):
+        monkeypatch.delenv("DATABASE_URL", raising=False)
+        config = {"gateway": {"default_monthly_cap_usd": 1.0}}
+        with pytest.raises(BudgetExceededError):
+            check_budget(config, GEMINI_ROUTE, 7)
+
+    def test_relabelled_cloud_route_is_not_free(self):
+        route = Route(name="x", model="gemini/gemini-2.5-flash", policy=POLICY_ZERO_RETENTION)
+        assert not route.is_free
+        assert Route(name="o", model="ollama_chat/llama3.1:8b", policy=POLICY_LOCAL).is_free
+
+    def test_zero_priced_cloud_call_is_reestimated(self, db_session, fake_litellm):
+        session, path = db_session
+        fake_litellm.usage = SimpleNamespace(prompt_tokens=1000, completion_tokens=1000)
+        with patch("litellm.completion_cost", return_value=0.0), patch("src.cost_tracking.log_api_call"):
+            get_provider(cfg(path), web_mode=True).generate(["Hi"])
+        assert session.query(GatewayUsage).one().cost_usd > 0
+
+    def test_ledger_failure_keeps_paid_result(self, db_session, fake_litellm):
+        session, path = db_session
+        fake_litellm.reply = "paid answer"
+        with patch("src.model_gateway.record_usage", side_effect=RuntimeError("disk full")):
+            assert get_provider(cfg(path), web_mode=True).generate(["Hi"]) == "paid answer"
+
+    def test_empty_choices_is_provider_error(self, fake_litellm, monkeypatch):
+        monkeypatch.setattr("litellm.completion", lambda **kw: SimpleNamespace(choices=[], usage=None))
+        with pytest.raises(ProviderError):
+            get_provider(cfg(), web_mode=True).generate(["Hi"])
+
+    def test_named_route_missing_key_env_is_clear_error(self, monkeypatch):
+        monkeypatch.delenv("DISTRICT_KEY", raising=False)
+        config = {
+            "llm": {
+                "route": "d",
+                "mode": "production",
+                "routes": {"d": {"model": "openai/gpt-4o", "policy": "standard", "api_key_env": "DISTRICT_KEY"}},
+            }
+        }
+        with pytest.raises(ValueError, match="DISTRICT_KEY"):
+            get_provider(config, web_mode=True)

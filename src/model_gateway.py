@@ -78,8 +78,37 @@ TASK_POLICIES: dict[str, str] = {
 ROUTES_FILE = Path(__file__).resolve().parent.parent / "model_routes.yaml"
 
 
-class GatewayError(Exception):
-    """Base for gateway refusals. Subclassed as ProviderError in llm_provider."""
+# LiteLLM prefixes that always mean a vendor's cloud. A route using one can be
+# standard or zero-retention, never local. ("openai/" counts as cloud unless
+# it points at a server on this machine or the teacher's own network.)
+CLOUD_PREFIXES = {
+    "gemini",
+    "anthropic",
+    "vertex_ai",
+    "bedrock",
+    "azure",
+    "cohere",
+    "mistral",
+    "groq",
+    "together_ai",
+    "openrouter",
+    "deepseek",
+    "xai",
+}
+
+# Settings a route may pass through to LiteLLM. Anything else (fallbacks,
+# base_url, model_list, ...) could send a request somewhere the route's
+# policy tag does not describe, so it is refused.
+ALLOWED_ROUTE_SETTINGS = {
+    "vertex_project",
+    "vertex_location",
+    "vertex_credentials",
+    "aws_region_name",
+    "max_tokens",
+    "temperature",
+    "top_p",
+    "seed",
+}
 
 
 @dataclass
@@ -94,6 +123,30 @@ class Route:
     api_key: str | None = None  # only from config.yaml/.env, never tracked files
     label: str = ""
     extra: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self):
+        validate_policy(self.policy)
+        unknown = set(self.extra) - ALLOWED_ROUTE_SETTINGS
+        if unknown:
+            raise ValueError(
+                f"Route '{self.name}' has settings QuizWeaver does not pass on: {', '.join(sorted(unknown))}. "
+                f"Allowed: {', '.join(sorted(ALLOWED_ROUTE_SETTINGS))}."
+            )
+        if self.policy == POLICY_LOCAL and self.is_cloud:
+            raise ValueError(
+                f"Route '{self.name}' uses {self.model}, a cloud service, so it cannot be tagged local. "
+                "Use standard, or zero-retention if your agreement covers it."
+            )
+
+    @property
+    def prefix(self) -> str:
+        return self.model.split("/", 1)[0] if "/" in self.model else ""
+
+    @property
+    def is_cloud(self) -> bool:
+        if self.prefix in CLOUD_PREFIXES:
+            return True
+        return self.prefix == "openai" and not self.api_base
 
     @property
     def is_mock(self) -> bool:
@@ -143,7 +196,8 @@ def load_route_file(path: Path | None = None) -> dict[str, Any]:
 def _route_from_dict(name: str, data: dict[str, Any]) -> Route:
     known = {"model", "policy", "api_base", "api_key_env", "api_key", "label"}
     # A route's policy is a declaration by whoever edits the routes file. A
-    # remote server (a home or district box) may be declared "local".
+    # remote server (a home or district box) may be declared "local"; a cloud
+    # vendor may not (checked in Route.__post_init__).
     policy = validate_policy(data.get("policy", POLICY_STANDARD))
     return Route(
         name=name,
@@ -183,9 +237,13 @@ def legacy_route(config: dict | None, registry: dict[str, dict[str, Any]]) -> Ro
     prefix = meta["litellm_prefix"]
     api_base = llm.get("base_url") or meta.get("default_base_url")
     policy = meta.get("policy", POLICY_STANDARD)
-    # An OpenAI-compatible server on this machine (Ollama, LM Studio, vLLM) is local.
-    if provider == "openai-compatible" and _is_local_url(api_base):
-        policy = POLICY_LOCAL
+    if meta.get("uses_base_url"):
+        # Only a server on this machine is assumed local (Ollama, LM Studio,
+        # vLLM). A remote server is standard unless the teacher declares
+        # llm.policy: local for their own box.
+        policy = POLICY_LOCAL if _is_local_url(api_base) else POLICY_STANDARD
+    if llm.get("policy"):
+        policy = validate_policy(llm["policy"])
     extra: dict[str, Any] = {}
     if meta.get("requires_config"):
         extra["vertex_project"] = llm.get("vertex_project_id")
@@ -193,7 +251,7 @@ def legacy_route(config: dict | None, registry: dict[str, dict[str, Any]]) -> Ro
     return Route(
         name=provider,
         model=f"{prefix}/{model_name}",
-        policy=llm.get("policy", policy),
+        policy=policy,
         api_base=api_base if meta.get("uses_base_url") else None,
         api_key_env=meta.get("env_var"),
         api_key=llm.get("api_key") or None,
@@ -203,8 +261,14 @@ def legacy_route(config: dict | None, registry: dict[str, dict[str, Any]]) -> Ro
 
 
 def required_policy(task: str, config: dict | None) -> str:
-    """The least private route *task* may use, after any stricter config override."""
-    base = TASK_POLICIES.get(task, TASK_POLICIES["general"])
+    """The least private route *task* may use, after any stricter config override.
+
+    An unknown task name is an error, not a default: a typo must never
+    quietly loosen a task's policy.
+    """
+    if task not in TASK_POLICIES:
+        raise ValueError(f"Unknown task '{task}'. Known tasks: {', '.join(sorted(TASK_POLICIES))}.")
+    base = TASK_POLICIES[task]
     override = (((config or {}).get("gateway") or {}).get("task_policies") or {}).get(task)
     if override:
         validate_policy(override)
@@ -272,7 +336,7 @@ def month_spend(config: dict | None, teacher_id: int | None, now: datetime | Non
         q = q.filter(GatewayUsage.user_id.is_(None) if teacher_id is None else GatewayUsage.user_id == teacher_id)
         return float(q.scalar() or 0.0)
     except Exception as exc:
-        if "no such table" in str(exc).lower() or "does not exist" in str(exc).lower():
+        if _is_missing_table(exc):
             return 0.0
         raise
     finally:
@@ -280,17 +344,34 @@ def month_spend(config: dict | None, teacher_id: int | None, now: datetime | Non
         engine.dispose()
 
 
+def _is_missing_table(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    return "no such table" in msg or ("relation" in msg and "does not exist" in msg)
+
+
 def check_budget(config: dict | None, route: Route, teacher_id: int | None, estimated_cost: float = 0.0) -> None:
-    """Raise BudgetExceededError if this request would go over the teacher's cap."""
+    """Raise BudgetExceededError if this request would reach or pass the teacher's cap.
+
+    Fails closed: with a cap set but no usage ledger to check it against,
+    cloud requests are refused.
+
+    Known limit: two requests checked at the same moment can both pass and
+    together overshoot the cap by at most one request each. A teacher rarely
+    has more than one or two requests in flight.
+    """
     if route.is_free:
         return
     cap = monthly_cap(config, teacher_id)
     if cap <= 0:
         return
-    spent = month_spend(config, teacher_id)
-    if spent + estimated_cost > cap:
-        from src.llm_provider import BudgetExceededError
+    from src.llm_provider import BudgetExceededError
 
+    engine = _usage_engine(config)
+    if engine is None:
+        raise BudgetExceededError(spent=0.0, cap=cap, no_ledger=True)
+    engine.dispose()
+    spent = month_spend(config, teacher_id)
+    if spent >= cap or spent + estimated_cost > cap:
         raise BudgetExceededError(spent=spent, cap=cap)
 
 
@@ -328,7 +409,7 @@ def record_usage(
         session.commit()
     except Exception as exc:
         session.rollback()
-        if "no such table" not in str(exc).lower():
+        if not _is_missing_table(exc):
             raise
     finally:
         session.close()

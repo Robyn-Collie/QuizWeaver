@@ -60,6 +60,26 @@ student's name to a model provider.
 - **Fail open on a database error.** Keeps generation working when the database is locked, at the
   cost of silently sending names. We prefer a clear error the teacher can retry.
 
+## Hardening after cross-vendor review
+
+A second model (Gemini, via the Antigravity CLI) reviewed the guard. Changes that came out of it, each
+with a test in `TestReviewFindings`:
+
+- Passes run in a fixed order: emails, never-send terms and addresses first, then roster names, then
+  numbers. No pass rewrites inside an earlier placeholder, so `maria.lopez@x.org` becomes one
+  `[EMAIL-1]` and a one-word roster name cannot match inside `[PRIVATE-1]`.
+- A name part shared by two students ("Maria" for Maria Lopez and Maria Chen) gets its own pseudonym
+  instead of borrowing one student's.
+- Placeholders already in the prompt are reserved across all parts before any are assigned.
+- A pseudonym restores as the student's full name; JSON replies are restored with escaping.
+- More shapes caught: phone numbers before a full stop, `(804)-555-0199`, 7-digit local numbers,
+  numbered streets (`5th Ave`), `NW`/`SE`, PO boxes, letter-prefixed IDs (`STU1234567`), ALL-CAPS
+  name parts and `first_last` usernames.
+- The roster and never-send tables are read separately, so one missing table never hides the other.
+
+Considered and not changed: lowercase single names and one- or two-letter name parts (too many
+ordinary words), international phone formats and ZIP codes (too ambiguous in lesson text).
+
 ## Consequences
 
 - Capitalized first or last names of three or more letters are redacted on their own, so a roster
@@ -69,7 +89,9 @@ student's name to a model provider.
 - Images and uploaded-file handles cannot be scanned. They are counted and the summary says so.
 - Pattern rules are tuned to leave lesson content alone: standard codes, school years
   (`2023-2024`), decimals and comma-grouped numbers pass through. Unlabelled numbers under seven
-  digits are not treated as IDs.
+  digits are not treated as IDs. The cost is that a constant written without separators, such as
+  `299792458` for the speed of light, is redacted as an ID; the summary shows it, and writing it
+  as `299,792,458` avoids it.
 - Text-to-speech (`src/tts_generator.py`, gTTS) still sends quiz text to Google's speech service
   outside the provider layer. It carries question text, not prompts, and a pseudonym cannot be
   "restored" in audio; it is tracked as a follow-up rather than silently guarded.

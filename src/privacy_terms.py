@@ -126,19 +126,28 @@ def load_private_terms(config: dict | None) -> tuple[list[str], list[str]]:
     if not database_url and (not db_path or not os.path.exists(db_path)):
         return [], []
 
+    def read_column(session, column) -> list[str]:
+        # Each table is read on its own, so one missing table never hides
+        # the other's terms.
+        try:
+            return [row[0] for row in session.query(column).all()]
+        except (OperationalError, ProgrammingError) as exc:
+            if not _is_missing_table(exc):
+                raise
+            session.rollback()  # PostgreSQL aborts the transaction on error
+            return []
+
     engine = None
     try:
         engine = get_engine(db_path=db_path, url=database_url)
         session = get_session(engine)
         try:
-            roster = [r.display_name for r in session.query(RosterEntry.display_name).all()]
-            never = [t.term for t in session.query(NeverSendTerm.term).all()]
+            roster = read_column(session, RosterEntry.display_name)
+            never = read_column(session, NeverSendTerm.term)
         finally:
             session.close()
         return roster, never
     except (OperationalError, ProgrammingError) as exc:
-        if _is_missing_table(exc):
-            return [], []
         raise PrivateTermsUnavailableError(
             "QuizWeaver could not read your class rosters, so it did not send this request. "
             "Close other programs using the database and try again."

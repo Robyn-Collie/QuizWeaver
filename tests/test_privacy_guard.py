@@ -184,8 +184,9 @@ class TestRestoreAndSummary:
         assert s.restore(reply) == f"Questions for {text}"
 
     def test_restore_prefers_full_name(self):
+        # Whichever surface form came first, the pseudonym restores as the full name.
         out, s = redact("Avery wrote this. Avery Quill agreed.")
-        assert s.restore("Student A") == "Avery"  # first surface form seen
+        assert s.restore("Student A") == "Avery Quill"
         out2, s2 = redact("Avery Quill wrote this. Avery agreed.")
         assert s2.restore("Student A") == "Avery Quill"
 
@@ -509,3 +510,101 @@ class TestQuizDetailGlassBox:
         resp = flask_client.get(f"/quizzes/{quiz_id}")
         assert b"Privacy Guard" in resp.data
         assert b"Student A" in resp.data
+
+
+# ---------------------------------------------------------------------------
+# Cases found in cross-vendor review
+# ---------------------------------------------------------------------------
+
+
+class TestReviewFindings:
+    def test_shared_first_name_gets_its_own_pseudonym(self):
+        out, s = redact("Maria Lopez and Maria Chen. Maria asked.", roster=["Maria Lopez", "Maria Chen"])
+        assert out == "Student A and Student B. Student C asked."
+        assert s.restore(out) == "Maria Lopez and Maria Chen. Maria asked."
+
+    def test_email_with_roster_name_is_one_email(self):
+        out, s = redact("Write to maria.lopez@example.org", roster=["Maria Lopez"])
+        assert out == "Write to [EMAIL-1]"
+        assert s.restore(out) == "Write to maria.lopez@example.org"
+
+    def test_address_with_roster_name_is_one_address(self):
+        out, _ = redact("Meet at 123 Lincoln Street", roster=["Abe Lincoln"])
+        assert out == "Meet at [ADDRESS-1]"
+
+    def test_roster_word_does_not_match_inside_placeholder(self):
+        out, _ = redact("Lantern Hollow and Private", roster=["Private"], never=["Lantern Hollow"])
+        assert out == "[PRIVATE-1] and Student A"
+
+    def test_reservation_spans_all_parts(self):
+        guard = PrivacyGuard(roster_names=["Avery Quill"])
+        parts, s = guard.redact_parts(["Avery Quill", "Compare with Student A"])
+        assert parts == ["Student B", "Compare with Student A"]
+        assert s.restore("Student B vs Student A") == "Avery Quill vs Student A"
+
+    def test_existing_bracket_placeholder_reserved(self):
+        out, s = redact("See [EMAIL-1] then aq@example.org")
+        assert out == "See [EMAIL-1] then [EMAIL-2]"
+        assert s.restore(out) == "See [EMAIL-1] then aq@example.org"
+
+    def test_partial_name_restores_full_name(self):
+        out, s = redact("Avery asked first.")
+        assert out == "Student A asked first."
+        assert s.restore("Student A") == "Avery Quill"
+
+    def test_restore_json_safe(self):
+        out, s = redact('Team "Night Owls" won', roster=[], never=['"Night Owls"'])
+        reply = '{"text": "' + out + ' again"}'
+        restored = s.restore(reply, json_safe=True)
+        import json as _json
+
+        assert _json.loads(restored)["text"] == 'Team "Night Owls" won again'
+
+    @pytest.mark.parametrize(
+        "text,value",
+        [
+            ("Call 804-555-0199.", "804-555-0199"),
+            ("Call (804)-555-0199 now", "(804)-555-0199"),
+            ("Call 555-0199 now", "555-0199"),
+        ],
+    )
+    def test_more_phone_shapes(self, text, value):
+        out, _ = redact(text)
+        assert value not in out
+
+    @pytest.mark.parametrize("address", ["123 5th Ave", "77 NW Elm Street", "PO Box 4411", "P.O. Box 12"])
+    def test_more_address_shapes(self, address):
+        out, _ = redact(f"Send it to {address} please")
+        assert address not in out
+
+    @pytest.mark.parametrize("value", ["STU1234567", "S-445566", "ab123456"])
+    def test_letter_prefixed_ids(self, value):
+        out, _ = redact(f"Record {value} updated")
+        assert value not in out
+
+    def test_all_caps_name_part(self):
+        out, _ = redact("QUILL was absent")
+        assert out == "Student A was absent"
+
+    def test_underscore_joined_name(self):
+        out, _ = redact("user avery_quill logged in")
+        assert "avery" not in out.lower() and "quill" not in out.lower()
+
+    def test_letter_prefix_rule_leaves_standards_alone(self):
+        text = "SOL LS.4, MS-LS1-6, CCSS.ELA-LITERACY.RL.7.1, NGSS HS-PS2-1, COVID19"
+        out, _ = redact(text, roster=[])
+        assert out == text
+
+    def test_partial_roster_table_still_loads(self, db_session):
+        import sqlite3
+
+        session, path = db_session
+        cls = _make_class(session)
+        set_roster(session, cls.id, ["Avery Quill"])
+        session.close()
+        conn = sqlite3.connect(path)
+        conn.execute("DROP TABLE never_send_terms")
+        conn.commit()
+        conn.close()
+        roster, never = load_private_terms({"paths": {"database_file": path}})
+        assert roster == ["Avery Quill"] and never == []

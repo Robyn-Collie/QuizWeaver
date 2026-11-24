@@ -27,6 +27,7 @@ so a provider cannot be called without it.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import string
@@ -65,17 +66,24 @@ _PLACEHOLDER_PREFIX = {
 
 EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 
-# (555) 123-4567 | 555-123-4567 | 555.123.4567 | +1 555 123 4567
-# Separators are required so plain numbers in lesson text are left alone.
-PHONE_RE = re.compile(r"(?<![\w.])(?:\+?1[\s.-]?)?(?:\(\d{3}\)\s?|\d{3}[\s.-])\d{3}[\s.-]\d{4}(?![\w.])")
+# (555) 123-4567 | (555)-123-4567 | 555-123-4567 | 555.123.4567 | +1 555 123 4567
+# Separators are required so plain numbers in lesson text are left alone. A
+# trailing sentence period is fine; a following decimal digit is not.
+PHONE_RE = re.compile(
+    r"(?<![\w.])(?:\+?1[\s.-]?)?(?:\(\d{3}\)[\s-]?|\d{3}[\s.-])\d{3}[\s.-]\d{4}(?!\w|\.\d)"
+    # 7-digit local numbers, dash only: 555-0199
+    r"|(?<![\w.-])\d{3}-\d{4}(?![\w-]|\.\d)"
+)
 
 _STREET_SUFFIX = (
     r"Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Dr|Court|Ct|"
     r"Way|Place|Pl|Terrace|Ter|Circle|Cir|Parkway|Pkwy|Highway|Hwy|Trail|Trl"
 )
+_STREET_WORD = r"(?:[A-Z][a-zA-Z']+|\d{1,3}(?:st|nd|rd|th))"
 ADDRESS_RE = re.compile(
-    r"\b\d{1,6}\s+(?:[NSEW]\.?\s+)?(?:[A-Z][a-zA-Z]+\s+){1,3}(?:" + _STREET_SUFFIX + r")\b\.?"
+    r"\b\d{1,6}\s+(?:(?:NE|NW|SE|SW|[NSEW])\.?\s+)?(?:" + _STREET_WORD + r"\s+){1,3}(?:" + _STREET_SUFFIX + r")\b\.?"
     r"(?:,?\s+(?:Apt|Apartment|Unit|Suite|Ste|#)\.?\s*[\w-]+)?"
+    r"|\bP\.?\s?O\.?\s*Box\s+\d+\b"
 )
 
 # Labelled IDs of any length: "ID 4412", "student #882", "Student No. 1234"
@@ -90,6 +98,25 @@ SSN_RE = re.compile(r"(?<![\w-])\d{3}-\d{2}-\d{4}(?![\w-])")
 # number or a larger token. Dashed runs are left alone so school years
 # ("2023-2024") and standard codes survive.
 LONG_ID_RE = re.compile(r"(?<![\w.,])\d{7,}(?!\w|[.,]\d)")
+# Letter-prefixed IDs with 6+ digits: "STU1234567", "S-445566". Standard
+# codes ("MS-LS1-6", "SOL LS.4") have short digit runs and are left alone.
+PREFIXED_ID_RE = re.compile(r"(?<![\w.-])[A-Za-z]{1,4}-?\d{6,}(?![\w-])")
+
+# Placeholders this module produces. Later passes never rewrite inside them,
+# and any already in the teacher's text are reserved so restore stays exact.
+PLACEHOLDER_RE = re.compile(r"\[(?:EMAIL|ADDRESS|PHONE|ID|PRIVATE)-\d+\]|\bStudent [A-Z]{1,3}\b")
+
+
+def _sub_outside_placeholders(pattern: re.Pattern, repl, text: str) -> str:
+    """Apply ``pattern.sub`` only to the text between existing placeholders."""
+    out = []
+    last = 0
+    for m in PLACEHOLDER_RE.finditer(text):
+        out.append(pattern.sub(repl, text[last : m.start()]))
+        out.append(m.group(0))
+        last = m.end()
+    out.append(pattern.sub(repl, text[last:]))
+    return "".join(out)
 
 
 @dataclass
@@ -99,6 +126,7 @@ class Redaction:
     category: str
     placeholder: str
     original: str
+    restore_as: str | None = None  # what the reply gets back; defaults to original
 
     @property
     def reason(self) -> str:
@@ -119,11 +147,13 @@ class RedactionSession:
     _counters: dict[str, int] = field(default_factory=dict)
     _used_placeholders: set[str] = field(default_factory=set)
 
-    def placeholder_for(self, category: str, original: str, key: str | None = None) -> str:
+    def placeholder_for(
+        self, category: str, original: str, key: str | None = None, restore_as: str | None = None
+    ) -> str:
         """Return a stable placeholder for *original*, creating one if needed.
 
         *key* lets several surface forms ("Maria Lopez", "Maria") share one
-        pseudonym.
+        pseudonym; *restore_as* is what the reply gets back (the full name).
         """
         lookup = (category, (key or original).casefold())
         if lookup in self._by_original:
@@ -131,7 +161,7 @@ class RedactionSession:
         else:
             placeholder = self._next_placeholder(category)
             self._by_original[lookup] = placeholder
-        self.redactions.append(Redaction(category, placeholder, original))
+        self.redactions.append(Redaction(category, placeholder, original, restore_as))
         return placeholder
 
     def _next_placeholder(self, category: str) -> str:
@@ -148,18 +178,23 @@ class RedactionSession:
 
     def reserve(self, text: str) -> None:
         """Skip pseudonyms that already appear in the prompt, so restore is unambiguous."""
-        for match in re.finditer(r"Student [A-Z]{1,2}\b", text):
+        for match in PLACEHOLDER_RE.finditer(text):
             self._used_placeholders.add(match.group(0))
 
-    def restore(self, text: str) -> str:
-        """Put the original values back into a model reply."""
+    def restore(self, text: str, json_safe: bool = False) -> str:
+        """Put the original values back into a model reply.
+
+        Roster pseudonyms come back as the full name. With *json_safe*, each
+        restored value is escaped so a JSON reply stays valid.
+        """
         if not text or not self.redactions:
             return text
-        # One original per placeholder: the first surface form seen (usually
-        # the full name), so "Student A" comes back as "Maria Lopez".
         mapping: dict[str, str] = {}
         for r in self.redactions:
-            mapping.setdefault(r.placeholder, r.original)
+            value = r.restore_as or r.original
+            if json_safe:
+                value = json.dumps(value)[1:-1]
+            mapping.setdefault(r.placeholder, value)
         # Longest placeholder first so "Student AB" is not clobbered by "Student A".
         pattern = re.compile(
             "|".join(re.escape(p) + (r"\b" if p[-1].isalnum() else "") for p in sorted(mapping, key=len, reverse=True))
@@ -213,34 +248,44 @@ class PrivacyGuard:
         return re.compile(r"(?<!\w)(?:" + "|".join(re.escape(t) for t in terms) + r")(?!\w)", flags)
 
     def _compile_roster(self, names: list[str]) -> tuple[re.Pattern | None, dict[str, str]]:
-        """Match full names (any case) and capitalized name parts (exact case).
+        """Match full names (any case, spaces or underscores) and name parts.
 
-        Every surface form maps back to its full name so "Maria" and
-        "Maria Lopez" share one pseudonym.
+        A name part of 3+ letters is matched when capitalized ("Maria") or in
+        capitals ("MARIA"); lowercase parts are left alone so ordinary words
+        ("will", "grace") survive. A part that belongs to one student maps to
+        that student's full name, so "Maria" and "Maria Lopez" share one
+        pseudonym. A part shared by two students ("Maria" for Maria Lopez and
+        Maria Chen) gets its own pseudonym, so neither student is named
+        wrongly. The returned key maps a casefolded surface form to its full
+        name, or to "" for a shared part.
         """
         if not names:
             return None, {}
         key: dict[str, str] = {}
         full_forms: list[str] = []
-        part_forms: list[str] = []
+        part_forms: set[str] = set()
+        part_owners: dict[str, set[str]] = {}
         for name in names:
-            key.setdefault(name.casefold(), name)
-            full_forms.append(re.escape(name).replace(r"\ ", r"\s+"))
+            key[name.casefold()] = name
+            full_forms.append(re.escape(name).replace(r"\ ", r"[\s_]+"))
             parts = re.split(r"[\s-]+", name)
             if len(parts) > 1:
                 for part in parts:
                     clean = part.strip(".,'")
                     if len(clean) >= self.MIN_NAME_PART and clean[0].isupper():
-                        key.setdefault(clean.casefold(), name)
-                        part_forms.append(re.escape(clean))
-        # Full names are case-insensitive; single parts must be capitalized
-        # to avoid eating ordinary words ("Will", "Grace" in a sentence).
+                        part_owners.setdefault(clean.casefold(), set()).add(name)
+                        part_forms.update({re.escape(clean), re.escape(clean.upper())})
+        for part, owners in part_owners.items():
+            if part not in key:  # a student's full name wins over someone's part
+                key[part] = next(iter(owners)) if len(owners) == 1 else ""
+        # Boundaries are letters and digits only, so "avery_quill" and
+        # "Quill's" are still caught.
         pattern = (
-            r"(?<!\w)(?:(?i:"
+            r"(?<![^\W_])(?:(?i:"
             + "|".join(full_forms)
             + r")"
-            + (r"|(?:" + "|".join(sorted(set(part_forms), key=len, reverse=True)) + r")" if part_forms else "")
-            + r")(?:'s)?(?!\w)"
+            + (r"|(?:" + "|".join(sorted(part_forms, key=len, reverse=True)) + r")" if part_forms else "")
+            + r")(?:'s)?(?![^\W_])"
         )
         return re.compile(pattern), key
 
@@ -252,17 +297,26 @@ class PrivacyGuard:
             return text
         session.reserve(text)
 
-        if self._never_send_re is not None:
-            text = self._never_send_re.sub(lambda m: session.placeholder_for(CATEGORY_NEVER_SEND, m.group(0)), text)
-        if self._roster_re is not None:
-            text = self._roster_re.sub(lambda m: self._roster_sub(m, session), text)
+        def simple(category):
+            return lambda m: session.placeholder_for(category, m.group(0))
 
-        text = EMAIL_RE.sub(lambda m: session.placeholder_for(CATEGORY_EMAIL, m.group(0)), text)
-        text = ADDRESS_RE.sub(lambda m: session.placeholder_for(CATEGORY_ADDRESS, m.group(0)), text)
-        text = PHONE_RE.sub(lambda m: session.placeholder_for(CATEGORY_PHONE, m.group(0)), text)
-        text = SSN_RE.sub(lambda m: session.placeholder_for(CATEGORY_ID, m.group(0)), text)
-        text = LABELLED_ID_RE.sub(lambda m: self._labelled_id_sub(m, session), text)
-        text = LONG_ID_RE.sub(lambda m: session.placeholder_for(CATEGORY_ID, m.group(0)), text)
+        # Order matters. Whole structures first (an email or address that
+        # contains a roster name becomes one placeholder), then names, then
+        # numbers. No pass rewrites inside an earlier pass's placeholder.
+        passes: list[tuple[re.Pattern | None, Any]] = [
+            (EMAIL_RE, simple(CATEGORY_EMAIL)),
+            (self._never_send_re, simple(CATEGORY_NEVER_SEND)),
+            (ADDRESS_RE, simple(CATEGORY_ADDRESS)),
+            (self._roster_re, lambda m: self._roster_sub(m, session)),
+            (PHONE_RE, simple(CATEGORY_PHONE)),
+            (SSN_RE, simple(CATEGORY_ID)),
+            (LABELLED_ID_RE, lambda m: self._labelled_id_sub(m, session)),
+            (LONG_ID_RE, simple(CATEGORY_ID)),
+            (PREFIXED_ID_RE, simple(CATEGORY_ID)),
+        ]
+        for pattern, repl in passes:
+            if pattern is not None:
+                text = _sub_outside_placeholders(pattern, repl, text)
         return text
 
     def _roster_sub(self, match: re.Match, session: RedactionSession) -> str:
@@ -270,9 +324,15 @@ class PrivacyGuard:
         possessive = ""
         if surface.endswith("'s"):
             surface, possessive = surface[:-2], "'s"
-        normalized = re.sub(r"\s+", " ", surface).casefold()
-        full_name = self._roster_key.get(normalized, surface)
-        return session.placeholder_for(CATEGORY_ROSTER, surface, key=full_name) + possessive
+        normalized = re.sub(r"[\s_]+", " ", surface).casefold()
+        full_name = self._roster_key.get(normalized)
+        if full_name:
+            # One student: share their pseudonym, and restore the full name.
+            placeholder = session.placeholder_for(CATEGORY_ROSTER, surface, key=full_name, restore_as=full_name)
+        else:
+            # A part shared by several students: its own pseudonym, restored as written.
+            placeholder = session.placeholder_for(CATEGORY_ROSTER, surface, key="part:" + normalized)
+        return placeholder + possessive
 
     @staticmethod
     def _labelled_id_sub(match: re.Match, session: RedactionSession) -> str:
@@ -290,6 +350,13 @@ class PrivacyGuard:
         are counted in ``unscanned_parts`` so the summary says so plainly.
         """
         session = RedactionSession()
+        # Reserve placeholders already present anywhere in the prompt before
+        # assigning any, so a literal "Student B" in a later part is never reused.
+        for part in prompt_parts:
+            if isinstance(part, str):
+                session.reserve(part)
+            elif isinstance(part, dict) and isinstance(part.get("text"), str):
+                session.reserve(part["text"])
         out = []
         for part in prompt_parts:
             if isinstance(part, str):

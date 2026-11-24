@@ -91,6 +91,31 @@ tested 3.10 and 3.12).
 - **Global budget only.** It is simpler, but it cannot express "each teacher gets $5 a month" on a
   shared install, which is the case budgets exist for.
 
+## Hardening after cross-vendor review
+
+A second model (Gemini, via the Antigravity CLI) reviewed the gateway. Changes that came out of it,
+each with a test in `tests/test_model_gateway.py::TestReviewFindings`:
+
+- An unknown task name is an error. A typo can no longer quietly fall back to `standard`.
+- A route on a cloud vendor (`gemini/`, `anthropic/`, `vertex_ai/`, plain `openai/`, ...) cannot be
+  tagged `local`, so relabelling cannot dodge a task's floor or the budget. Policy tags from config
+  are validated.
+- Only a server on this machine is assumed local. A remote Ollama or OpenAI-compatible server is
+  `standard` unless the teacher declares `llm.policy: local` for their own box.
+- Routes may only pass a short allowlist of settings to LiteLLM (Vertex project and region, token
+  and sampling limits). Settings like `fallbacks` or `base_url` that could send a request somewhere
+  the tag does not describe are refused.
+- The data policy is checked again at send time, not only when the provider is built.
+- Budgets fail closed: a request is refused at the cap even with a zero estimate, and a configured
+  cap with no usage ledger to check refuses cloud requests. A cloud call LiteLLM cannot price is
+  recorded at QuizWeaver's own estimate, never $0.
+- A ledger write that fails after a paid call keeps the answer and logs a warning. An empty reply
+  becomes a plain-language error. A named route whose `api_key_env` is unset fails with a clear
+  message.
+
+Known limit, not changed: two requests checked at the same moment can both pass and overshoot the
+cap by about one request each. CLI use without a logged-in teacher counts against one shared bucket.
+
 ## Consequences
 
 - About 60 tests that asserted SDK internals were rewritten to assert the same behaviour at the

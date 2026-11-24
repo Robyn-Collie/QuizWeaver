@@ -200,13 +200,18 @@ class RoutePolicyError(ProviderError):
 class BudgetExceededError(ProviderError):
     """The teacher's monthly cap would be exceeded by this request."""
 
-    def __init__(self, spent: float, cap: float):
-        super().__init__(
-            f"You have reached this month's model budget (${spent:.2f} of ${cap:.2f}). "
-            "Mock mode and local models still work. To keep using cloud models, raise your cap in Settings.",
-            provider_name="gateway",
-            error_code="budget",
-        )
+    def __init__(self, spent: float, cap: float, no_ledger: bool = False):
+        if no_ledger:
+            message = (
+                f"A monthly model budget of ${cap:.2f} is set, but QuizWeaver cannot find its usage records "
+                "to check it, so it did not send this request. Mock mode and local models still work."
+            )
+        else:
+            message = (
+                f"You have reached this month's model budget (${spent:.2f} of ${cap:.2f}). "
+                "Mock mode and local models still work. To keep using cloud models, raise your cap in Settings."
+            )
+        super().__init__(message, provider_name="gateway", error_code="budget")
         self.spent = spent
         self.cap = cap
 
@@ -272,7 +277,7 @@ class LLMProvider(ABC):
         record_redaction(self.provider_label, session.summary())
         response = self._generate(safe_parts, json_mode=json_mode)
         if isinstance(response, str):
-            return session.restore(response)
+            return session.restore(response, json_safe=json_mode)
         return response
 
     @abstractmethod
@@ -394,20 +399,29 @@ class LiteLLMProvider(LLMProvider):
     def _cost(self, response, input_tokens: int, output_tokens: int) -> float:
         if self.route.is_free:
             return 0.0
+        from src.cost_tracking import estimate_cost
+
         try:
             import litellm
 
-            return float(litellm.completion_cost(completion_response=response) or 0.0)
+            cost = float(litellm.completion_cost(completion_response=response) or 0.0)
         except Exception:
-            from src.cost_tracking import estimate_cost
-
-            return estimate_cost(self.route.model.split("/", 1)[-1], input_tokens, output_tokens)
+            cost = 0.0
+        # A cloud call is never free: if LiteLLM has no price for this model,
+        # fall back to QuizWeaver's own estimate rather than record $0.
+        return cost if cost > 0 else estimate_cost(self.route.model.split("/", 1)[-1], input_tokens, output_tokens)
 
     def _generate(self, prompt_parts: list, json_mode: bool = False) -> str:
         import litellm
 
         from src.cost_tracking import estimate_cost, estimate_tokens, log_api_call
-        from src.model_gateway import check_budget, record_usage
+        from src.model_gateway import check_budget, policy_allows, record_usage, required_policy
+
+        # Re-check the data policy at send time, not only when the provider
+        # was built, in case the task changed since.
+        required = required_policy(self.task, self._config)
+        if not policy_allows(self.route.policy, required):
+            raise RoutePolicyError(self.route, self.task, required)
 
         prompt_text = " ".join(p for p in prompt_parts if isinstance(p, str))
         if not self.route.is_free:
@@ -423,15 +437,23 @@ class LiteLLMProvider(LLMProvider):
             raise _classify_provider_error(e, self.route.label or self.route.name) from e
 
         duration_ms = int((time.time() - start) * 1000)
-        text = response.choices[0].message.content or ""
+        choices = getattr(response, "choices", None) or []
+        if not choices:
+            _log_api_call(self.route.name, self.route.model, prompt_text, "", 0, 0, duration_ms, error="empty reply")
+            raise _error_for_code("unknown", self.route.label or self.route.name, "the model returned no answer")
+        text = choices[0].message.content or ""
         usage = getattr(response, "usage", None)
         input_tokens = int(getattr(usage, "prompt_tokens", 0) or 0) if usage else 0
         output_tokens = int(getattr(usage, "completion_tokens", 0) or 0) if usage else 0
         cost = self._cost(response, input_tokens, output_tokens)
 
-        record_usage(
-            self._config, self.route, self.task, self.teacher_id, input_tokens, output_tokens, cost, duration_ms
-        )
+        try:
+            record_usage(
+                self._config, self.route, self.task, self.teacher_id, input_tokens, output_tokens, cost, duration_ms
+            )
+        except Exception:
+            # The call is already paid for: keep the answer, and log loudly.
+            logging.getLogger(__name__).warning("Could not record model usage for budgets", exc_info=True)
         if usage:
             try:
                 log_api_call(self.route.name, self.route.model, input_tokens, output_tokens)
@@ -664,6 +686,11 @@ def _check_route_credentials(route, config):
         raise ValueError(
             f"No {meta.get('key_name', route.label)} API key found. Go to Settings > Setup Wizard to enter your "
             f"API key, or set the {meta['env_var']} environment variable."
+        )
+    if route.api_key_env and not route.resolved_api_key():
+        raise ValueError(
+            f"The model route '{route.label or route.name}' needs an API key in the {route.api_key_env} "
+            "environment variable. Add it to your .env file."
         )
     if meta.get("requires_config"):
         if not _google_auth_available():
