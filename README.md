@@ -106,6 +106,12 @@ QuizWeaver is built on research-backed principles for responsible use of languag
 - **Text-to-Speech** -- Client-side Web Speech API for quiz question read-aloud
 - **Mobile Responsive** -- Touch-friendly (44px targets), 4 breakpoints, responsive tables
 
+### Privacy Guard
+- **Redaction on every request** -- Before any prompt leaves the computer, a rule-based guard swaps student names from your class rosters, emails, phone numbers, ID numbers, street addresses and your own never-send terms for placeholders like "Student A"
+- **Real names restored locally** -- The model only sees placeholders; QuizWeaver puts the real names back in the result on your screen
+- **Shown, not hidden** -- Each quiz's "How This Quiz Was Generated" panel lists what was replaced, and Settings > Privacy Guard lets you paste text to see exactly what would be sent
+- **No off switch for roster names** -- Rosters stay in the local database, and a policy test fails the build if any code path can reach a provider without the guard. See [ADR 0001](docs/adr/0001-privacy-guard.md)
+
 ### AI Literacy & Transparency (Glass Box)
 - **Prompt Summary** -- After generation, teachers can see exactly what prompt was sent to the language model and what context was included
 - **Critic Feedback** -- When the quality critic rejects questions, rejection reasons are shown so teachers understand why
@@ -202,6 +208,8 @@ Classroom  Lesson    Standards
     Quiz Generator / Study Generator / Exit Ticket / Variant Generator / Rubric Generator
          |
     Agentic Pipeline (Generator + Critic)
+         |
+    Privacy Guard (roster names, emails, phones, IDs, addresses, never-send list -> placeholders)
          |
     LLM Provider (Mock | Gemini | Anthropic | OpenAI | Ollama | Vertex AI)
          |
@@ -300,6 +308,7 @@ QuizWeaver/
 | `/dashboard` | Tool-oriented landing page with classes, activity feed |
 | `/classes` | List all classes with lesson/quiz stats |
 | `/classes/<id>` | Class detail with knowledge depth, lessons, quizzes |
+| `/classes/<id>/roster` | Roster names the privacy guard removes from every request |
 | `/generate` | Generate a quiz for a class |
 | `/generate/topics` | Generate from specific topics |
 | `/quizzes` | Browse all quizzes with search and filtering |
@@ -315,6 +324,7 @@ QuizWeaver/
 | `/costs` | API cost tracking with budget thresholds |
 | `/settings` | LLM provider configuration and testing |
 | `/settings/wizard` | Guided provider setup with LLM literacy context |
+| `/settings/privacy` | Never-send list and a live preview of what the privacy guard would send |
 | `/help` | User guide with language model literacy section |
 
 ---

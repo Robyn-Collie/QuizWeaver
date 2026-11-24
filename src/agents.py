@@ -10,6 +10,7 @@ from src.critic_validation import pre_validate_questions
 from src.database import Class, get_engine, get_session
 from src.lesson_tracker import get_assumed_knowledge, get_recent_lessons
 from src.llm_provider import PROVIDER_MOCK, get_api_audit_log, get_provider
+from src.privacy_guard import get_redaction_log, summarize_redactions
 
 logger = logging.getLogger(__name__)
 
@@ -839,6 +840,7 @@ class Orchestrator:
             "topics_from_lessons": unique_topics[:20],
             "user_provided_content": context.get("user_provided_content", False),
             "question_types": context.get("question_types", []),
+            "privacy_redactions": summarize_redactions(get_redaction_log()[getattr(self, "_redaction_start", 0) :]),
         }
 
         provider_name = self.config.get("llm", {}).get("provider", "unknown")

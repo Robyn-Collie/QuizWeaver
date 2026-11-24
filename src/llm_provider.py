@@ -153,25 +153,73 @@ def _classify_provider_error(e: Exception, provider_name: str) -> ProviderError:
     )
 
 
+class PrivacyGuardBypassError(TypeError):
+    """Raised when a provider subclass tries to override the guarded ``generate``."""
+
+
 class LLMProvider(ABC):
     """
     Abstract base class for a generic LLM provider.
-    This defines the interface that all concrete providers must implement.
+
+    ``generate()`` is final: it runs the privacy guard on every text part,
+    hands the redacted prompt to the subclass's ``_generate()``, and restores
+    pseudonyms in the reply. Subclasses implement ``_generate()`` only; a
+    subclass that defines ``generate`` is rejected when the class is created,
+    so no provider can be reached without the guard.
     """
 
-    @abstractmethod
+    provider_label = "unknown"
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        if "generate" in cls.__dict__:
+            raise PrivacyGuardBypassError(
+                f"{cls.__name__} overrides LLMProvider.generate(), which would skip the privacy guard. "
+                "Implement _generate() instead."
+            )
+
+    @property
+    def privacy_guard(self):
+        """The guard for this provider. Pattern rules only until one is attached."""
+        guard = getattr(self, "_privacy_guard", None)
+        if guard is None:
+            from src.privacy_guard import PrivacyGuard
+
+            guard = PrivacyGuard()
+            self._privacy_guard = guard
+        return guard
+
+    @privacy_guard.setter
+    def privacy_guard(self, guard):
+        self._privacy_guard = guard
+
     def generate(self, prompt_parts: list, json_mode: bool = False) -> str:
         """
-        Generates content based on a list of prompt parts (text and images).
+        Generate content from a list of prompt parts (text and images).
+
+        Every text part is redacted before it reaches ``_generate()``; the
+        reply has its pseudonyms restored. What was redacted is recorded in
+        the redaction log for the prompt summary.
 
         Args:
             prompt_parts (list): A list containing strings and/or image objects.
             json_mode (bool): Whether to force JSON output.
 
         Returns:
-            str: The generated text from the language model.
+            str: The generated text, with real names restored.
         """
-        pass
+        from src.privacy_guard import record_redaction
+
+        safe_parts, session = self.privacy_guard.redact_parts(list(prompt_parts))
+        record_redaction(self.provider_label, session.summary())
+        response = self._generate(safe_parts, json_mode=json_mode)
+        if isinstance(response, str):
+            return session.restore(response)
+        return response
+
+    @abstractmethod
+    def _generate(self, prompt_parts: list, json_mode: bool = False) -> str:
+        """Send an already-redacted prompt to the provider. Call ``generate()``, not this."""
 
     @abstractmethod
     def prepare_image_context(self, image_path: str) -> Any:
@@ -195,6 +243,8 @@ class GeminiProvider(LLMProvider):
     Handles both Gemini Flash and Gemini Pro — model is specified per-instance.
     """
 
+    provider_label = "gemini"
+
     def __init__(self, api_key: str, model_name: str = "gemini-2.5-flash"):
         """
         Initialize the Gemini provider with API credentials.
@@ -208,7 +258,7 @@ class GeminiProvider(LLMProvider):
         self.client = genai.Client(api_key=api_key)
         self._model_name = model_name
 
-    def generate(self, prompt_parts: list, json_mode: bool = False) -> str:
+    def _generate(self, prompt_parts: list, json_mode: bool = False) -> str:
         """
         Generate content using the Gemini API.
 
@@ -282,6 +332,8 @@ class VertexAIProvider(LLMProvider):
     using the unified google-genai SDK with vertexai=True.
     """
 
+    provider_label = "vertex"
+
     def __init__(self, project_id: str, location: str, model_name: str = "gemini-2.5-flash"):
         """
         Initialize the Vertex AI provider with Google Cloud credentials.
@@ -302,7 +354,7 @@ class VertexAIProvider(LLMProvider):
         self.client = genai.Client(vertexai=True, project=project_id, location=location)
         self._model_name = model_name
 
-    def generate(self, prompt_parts: list, json_mode: bool = False) -> str:
+    def _generate(self, prompt_parts: list, json_mode: bool = False) -> str:
         """
         Generate content using the Vertex AI API.
 
@@ -373,6 +425,8 @@ class MockLLMProvider(LLMProvider):
     Returns fabricated but realistic responses without making external API calls.
     """
 
+    provider_label = "mock"
+
     def __init__(self):
         """Initialize mock provider (no API keys needed)."""
         from src.mock_responses import get_mock_response
@@ -380,7 +434,7 @@ class MockLLMProvider(LLMProvider):
         self._get_mock_response = get_mock_response
         self._call_count = 0
 
-    def generate(self, prompt_parts: list, json_mode: bool = False) -> str:
+    def _generate(self, prompt_parts: list, json_mode: bool = False) -> str:
         """
         Generate fabricated content based on prompt context.
 
@@ -418,6 +472,8 @@ class OpenAICompatibleProvider(LLMProvider):
     Works with OpenAI, Anthropic, Mistral, Ollama, OpenRouter, vLLM, LiteLLM, etc.
     """
 
+    provider_label = "openai-compatible"
+
     def __init__(self, api_key: str, base_url: str, model_name: str = "gpt-4o"):
         """
         Initialize the OpenAI-compatible provider.
@@ -432,7 +488,7 @@ class OpenAICompatibleProvider(LLMProvider):
         self.client = OpenAI(api_key=api_key, base_url=base_url)
         self._model_name = model_name
 
-    def generate(self, prompt_parts: list, json_mode: bool = False) -> str:
+    def _generate(self, prompt_parts: list, json_mode: bool = False) -> str:
         """
         Generate content using an OpenAI-compatible API.
 
@@ -504,6 +560,8 @@ class AnthropicProvider(LLMProvider):
     Requires an ANTHROPIC_API_KEY.
     """
 
+    provider_label = "anthropic"
+
     def __init__(self, api_key: str, model_name: str = "claude-sonnet-4-20250514"):
         """
         Initialize the Anthropic provider with API credentials.
@@ -519,7 +577,7 @@ class AnthropicProvider(LLMProvider):
         self.client = anthropic.Anthropic(api_key=api_key)
         self._model_name = model_name
 
-    def generate(self, prompt_parts: list, json_mode: bool = False) -> str:
+    def _generate(self, prompt_parts: list, json_mode: bool = False) -> str:
         """
         Generate content using the Anthropic Messages API.
 
@@ -601,6 +659,8 @@ class VertexAnthropicProvider(LLMProvider):
     Uses GCP application-default credentials (no API key needed).
     """
 
+    provider_label = "vertex-anthropic"
+
     def __init__(self, project_id: str, location: str, model_name: str = "claude-sonnet-4@20250514"):
         """
         Initialize the Vertex AI Claude provider with GCP credentials.
@@ -617,7 +677,7 @@ class VertexAnthropicProvider(LLMProvider):
         self.client = AnthropicVertex(project_id=project_id, region=location)
         self._model_name = model_name
 
-    def generate(self, prompt_parts: list, json_mode: bool = False) -> str:
+    def _generate(self, prompt_parts: list, json_mode: bool = False) -> str:
         """
         Generate content using Claude via Vertex AI.
 
@@ -843,8 +903,23 @@ def get_provider_info(config):
     return result
 
 
-# A factory function to get the correct provider based on configuration
 def get_provider(config, web_mode=False):
+    """Return the configured provider with the privacy guard attached.
+
+    The guard is built from the teacher's stored roster names and never-send
+    list (see ``src/privacy_guard.py``). Every provider returned here, Mock
+    included, redacts before sending; there is no unguarded path.
+
+    Args and return value are as for :func:`_build_provider`.
+    """
+    from src.privacy_guard import build_guard
+
+    provider = _build_provider(config, web_mode=web_mode)
+    provider.privacy_guard = build_guard(config)
+    return provider
+
+
+def _build_provider(config, web_mode=False):
     """
     Factory function to instantiate the correct LLM provider based on config.
 

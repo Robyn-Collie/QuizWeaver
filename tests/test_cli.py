@@ -1579,3 +1579,55 @@ class TestReloadStandards:
         assert count == 1
         session.refresh(std)
         assert json.loads(std.essential_knowledge) == ["updated EK"]
+
+
+# ---------------------------------------------------------------------------
+# Privacy guard commands (roster, never-send, privacy-check)
+# ---------------------------------------------------------------------------
+
+
+class TestPrivacyCommands:
+    def test_privacy_check_text(self, mock_config, capsys):
+        from src.cli.privacy_commands import handle_privacy_check
+
+        handle_privacy_check(mock_config, argparse.Namespace(text="Write aq@example.org", file=None))
+        out = capsys.readouterr().out
+        assert "Write [EMAIL-1]" in out
+        assert "[EMAIL-1]: Looks like an email address" in out
+
+    def test_privacy_check_uses_roster(self, mock_config, sample_class, capsys, tmp_path):
+        from src.cli.privacy_commands import handle_privacy_check, handle_roster
+
+        names = tmp_path / "names.txt"
+        names.write_text("Avery Quill\n", encoding="utf-8")
+        handle_roster(mock_config, argparse.Namespace(class_id=sample_class, set_file=str(names)))
+        handle_privacy_check(mock_config, argparse.Namespace(text="Avery Quill asked", file=None))
+        out = capsys.readouterr().out
+        assert "Student A asked" in out
+
+    def test_roster_set_and_list(self, mock_config, sample_class, tmp_path, capsys):
+        from src.cli.privacy_commands import handle_roster
+
+        names = tmp_path / "names.txt"
+        names.write_text("Avery Quill\nWill Tamsin\n", encoding="utf-8")
+        handle_roster(mock_config, argparse.Namespace(class_id=sample_class, set_file=str(names)))
+        handle_roster(mock_config, argparse.Namespace(class_id=sample_class, set_file=None))
+        out = capsys.readouterr().out
+        assert "[OK]" in out
+        assert "2 name(s) saved" in out
+        assert "Will Tamsin" in out
+
+    def test_roster_class_not_found(self, mock_config, capsys):
+        from src.cli.privacy_commands import handle_roster
+
+        handle_roster(mock_config, argparse.Namespace(class_id=999, set_file=None))
+        assert "not found" in capsys.readouterr().out
+
+    def test_never_send_add_remove(self, mock_config, capsys):
+        from src.cli.privacy_commands import handle_never_send
+
+        handle_never_send(mock_config, argparse.Namespace(add="Lantern Hollow", remove=None))
+        handle_never_send(mock_config, argparse.Namespace(add=None, remove="Lantern Hollow"))
+        out = capsys.readouterr().out
+        assert "[OK] Added." in out
+        assert "[OK] Removed." in out

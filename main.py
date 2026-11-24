@@ -218,6 +218,7 @@ def handle_generate(config, args):
                         prompt=prompt,
                         project_id=project_id,
                         location=location,
+                        config=config,
                     )
                     image_ref = os.path.basename(gen_path)
                     used_images.append((gen_path, image_ref))
@@ -256,6 +257,7 @@ def handle_generate(config, args):
                     prompt=prompt,
                     project_id=project_id,
                     location=location,
+                    config=config,
                 )
             except Exception as e:
                 print(f"Error generating image: {e}")
@@ -591,6 +593,7 @@ def main():
     from src.cli.analytics_commands import register_analytics_commands
     from src.cli.class_commands import register_class_commands
     from src.cli.lesson_plan_commands import register_lesson_plan_commands
+    from src.cli.privacy_commands import register_privacy_commands
     from src.cli.provider_commands import register_provider_commands
     from src.cli.quiz_commands import register_quiz_commands
     from src.cli.rubric_commands import register_rubric_commands
@@ -613,6 +616,7 @@ def main():
     register_provider_commands(subparsers)
     register_variant_commands(subparsers)
     register_topic_commands(subparsers)
+    register_privacy_commands(subparsers)
 
     args = parser.parse_args()
 
@@ -707,6 +711,15 @@ def main():
         from src.cli.class_commands import handle_delete_lesson
 
         handle_delete_lesson(config, args)
+    elif args.command in ("roster", "never-send", "privacy-check"):
+        from src.cli import privacy_commands
+
+        handler = {
+            "roster": privacy_commands.handle_roster,
+            "never-send": privacy_commands.handle_never_send,
+            "privacy-check": privacy_commands.handle_privacy_check,
+        }[args.command]
+        handler(config, args)
     elif args.command == "browse-standards":
         from src.cli.standards_commands import handle_browse_standards
 

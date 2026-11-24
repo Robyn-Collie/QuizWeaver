@@ -15,11 +15,20 @@ except ImportError:
 GENERATED_IMAGES_DIR = "generated_images"
 
 
-def generate_image(api_key=None, prompt: str = "", project_id=None, location=None):
+def generate_image(api_key=None, prompt: str = "", project_id=None, location=None, config=None):
     """
     Generates an image using Vertex AI (Imagen) if available/configured,
     otherwise falls back to placeholder.
+
+    The prompt goes through the privacy guard first, the same as every
+    language-model request. Pass ``config`` so stored roster names and the
+    never-send list are included; without it only the pattern rules apply.
     """
+    from src.privacy_guard import build_guard, record_redaction
+
+    redacted, redaction = build_guard(config).redact_parts([prompt])
+    prompt = redacted[0]
+    record_redaction("vertex-imagen", redaction.summary())
     print(f"Generating image for prompt: '{prompt[:50]}...'")
 
     # Ensure directory exists

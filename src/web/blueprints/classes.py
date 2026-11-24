@@ -16,6 +16,7 @@ from flask import (
 from src.classroom import create_class, delete_class, get_class, list_classes, update_class
 from src.database import Quiz
 from src.lesson_tracker import delete_lesson, get_assumed_knowledge, list_lessons, log_lesson
+from src.privacy_terms import get_roster, set_roster
 from src.web.blueprints.helpers import _get_session, login_required
 
 classes_bp = Blueprint("classes", __name__)
@@ -117,6 +118,24 @@ def class_delete_route(class_id):
         abort(404)
     flash("Class deleted successfully.", "success")
     return redirect(url_for("classes.classes_list"), code=303)
+
+
+@classes_bp.route("/classes/<int:class_id>/roster", methods=["GET", "POST"])
+@login_required
+def class_roster(class_id):
+    """View or replace the roster the privacy guard redacts for this class."""
+    session = _get_session()
+    class_obj = get_class(session, class_id)
+    if not class_obj:
+        abort(404)
+
+    if request.method == "POST":
+        names = request.form.get("roster", "").splitlines()
+        saved = set_roster(session, class_id, names)
+        flash(f"Roster saved: {len(saved)} name{'s' if len(saved) != 1 else ''} will be redacted.", "success")
+        return redirect(url_for("classes.class_roster", class_id=class_id), code=303)
+
+    return render_template("classes/roster.html", class_obj=class_obj, roster=get_roster(session, class_id))
 
 
 # --- Lessons ---

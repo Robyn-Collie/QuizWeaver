@@ -82,6 +82,21 @@ def mini_migrations(tmp_path):
         "    class_id INTEGER NOT NULL,\n"
         "    title TEXT NOT NULL\n"
         ");\n"
+        "CREATE TABLE IF NOT EXISTS source_documents (\n"
+        "    id INTEGER PRIMARY KEY\n"
+        ");\n"
+        "CREATE TABLE IF NOT EXISTS standard_excerpts (\n"
+        "    id INTEGER PRIMARY KEY\n"
+        ");\n"
+        "CREATE TABLE IF NOT EXISTS roster_entries (\n"
+        "    id INTEGER PRIMARY KEY,\n"
+        "    class_id INTEGER NOT NULL,\n"
+        "    display_name TEXT NOT NULL\n"
+        ");\n"
+        "CREATE TABLE IF NOT EXISTS never_send_terms (\n"
+        "    id INTEGER PRIMARY KEY,\n"
+        "    term TEXT NOT NULL UNIQUE\n"
+        ");\n"
     )
     (mig_dir / "001_init.sql").write_text(sql)
     return str(mig_dir)
