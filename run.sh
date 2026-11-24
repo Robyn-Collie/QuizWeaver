@@ -52,11 +52,11 @@ fi
 PYVER=$($PYTHON --version 2>&1)
 echo "  [OK] Found $PYVER"
 
-# --- Check Python version (need 3.9+) ---
+# --- Check Python version (need 3.10+) ---
 PY_MAJOR=$($PYTHON -c "import sys; print(sys.version_info.major)")
 PY_MINOR=$($PYTHON -c "import sys; print(sys.version_info.minor)")
-if [ "$PY_MAJOR" -lt 3 ] || { [ "$PY_MAJOR" -eq 3 ] && [ "$PY_MINOR" -lt 9 ]; }; then
-    echo "  [FAIL] Python 3.9 or newer is required (found $PYVER)"
+if [ "$PY_MAJOR" -lt 3 ] || { [ "$PY_MAJOR" -eq 3 ] && [ "$PY_MINOR" -lt 10 ]; }; then
+    echo "  [FAIL] Python 3.10 or newer is required (found $PYVER)"
     exit 1
 fi
 
@@ -83,7 +83,7 @@ if [ ! -f ".deps_installed" ]; then
     echo ""
     echo "  Installing dependencies (first run only, may take a minute)..."
     echo ""
-    pip install -r requirements.txt --quiet
+    pip install --require-hashes -r requirements.lock --quiet
     touch .deps_installed
     echo "  [OK] Dependencies installed"
 else

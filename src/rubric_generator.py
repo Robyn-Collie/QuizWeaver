@@ -175,7 +175,7 @@ def generate_rubric(
             else:
                 from src.llm_provider import get_provider
 
-                provider = get_provider(config, web_mode=True)
+                provider = get_provider(config, web_mode=True, task="rubric")
                 response_text = provider.generate([prompt], json_mode=True)
 
         except Exception as e:

@@ -87,7 +87,7 @@ def test_every_shipped_provider_implements_private_generate():
         for obj in vars(llm_provider).values()
         if isinstance(obj, type) and issubclass(obj, LLMProvider) and obj is not LLMProvider
     ]
-    assert len(shipped) >= 6
+    assert {c.__name__ for c in shipped} >= {"MockLLMProvider", "LiteLLMProvider"}
     for cls in shipped:
         assert "_generate" in cls.__dict__, f"{cls.__name__} must implement _generate()"
         assert cls.provider_label != "unknown", f"{cls.__name__} needs a provider_label for the redaction log"
@@ -199,28 +199,14 @@ def test_image_prompt_is_redacted_before_imagen():
 # ---------------------------------------------------------------------------
 
 
-def _fake_response(reply):
-    """One object that satisfies every SDK response shape the adapters read."""
-    resp = MagicMock()
-    resp.text = reply  # google-genai
-    resp.usage_metadata = None
-    resp.usage = None
-    resp.choices = [MagicMock(message=MagicMock(content=reply))]  # openai
-    resp.content = [MagicMock(text=reply)]  # anthropic
-    return resp
+def _fake_completion(calls, reply):
+    """Stand-in for litellm.completion that records exactly what would be sent."""
 
+    def completion(**kwargs):
+        calls.append(repr(kwargs))
+        return MagicMock(choices=[MagicMock(message=MagicMock(content=reply))], usage=None)
 
-def _fake_client(calls, reply):
-    client = MagicMock()
-
-    def record(*args, **kwargs):
-        calls.append(repr(args) + repr(kwargs))
-        return _fake_response(reply)
-
-    client.models.generate_content.side_effect = record
-    client.chat.completions.create.side_effect = record
-    client.messages.create.side_effect = record
-    return client
+    return completion
 
 
 @pytest.fixture
@@ -239,50 +225,33 @@ def test_registered_provider_never_receives_roster_name(provider_key, roster_con
         monkeypatch.setenv(var, "test-key-not-real")
     calls = []
     reply = "Questions for Student A"
-    factory = lambda *a, **k: _fake_client(calls, reply)  # noqa: E731
-
-    patches = [patch("openai.OpenAI", factory)]
-    try:
-        import google.genai
-
-        patches.append(patch.object(google.genai, "Client", factory))
-    except ImportError:
-        pass
-    try:
-        import anthropic
-
-        patches.append(patch.object(anthropic, "Anthropic", factory))
-        patches.append(patch.object(anthropic, "AnthropicVertex", factory))
-    except ImportError:
-        pass
-    for p in patches:
-        p.start()
-    try:
-        config = {
-            "llm": {
-                "provider": provider_key,
-                "mode": "production",
-                "api_key": "test-key-not-real",
-                "base_url": "http://localhost:11434/v1",
-                "vertex_project_id": "demo-project",
-                "vertex_location": "us-central1",
-            },
-            "paths": {"database_file": roster_config},
-        }
-        try:
-            provider = get_provider(config, web_mode=True)
-        except ImportError:
-            pytest.skip(f"SDK for {provider_key} not installed")
-        result = provider.generate([f"Write a quiz. {ROSTER_NAME} needs extra support."])
-    finally:
-        for p in patches:
-            p.stop()
+    monkeypatch.setattr("litellm.completion", _fake_completion(calls, reply))
+    config = {
+        "llm": {
+            "provider": provider_key,
+            "mode": "production",
+            "api_key": "test-key-not-real",
+            "base_url": "http://localhost:11434/v1",
+            "vertex_project_id": "demo-project",
+            "vertex_location": "us-central1",
+        },
+        "paths": {"database_file": roster_config},
+    }
+    provider = get_provider(config, web_mode=True)
+    result = provider.generate([f"Write a quiz. {ROSTER_NAME} needs extra support."])
 
     sent = "\n".join(calls)
     if provider_key != "mock":
-        assert calls, f"{provider_key} never reached the SDK boundary in this test"
+        assert calls, f"{provider_key} never reached litellm.completion in this test"
         assert "Student A" in sent
+        assert result == f"Questions for {ROSTER_NAME}"
     assert ROSTER_NAME not in sent
     assert "Avery" not in sent and "Quill" not in sent
-    if provider_key != "mock":
-        assert result == f"Questions for {ROSTER_NAME}"
+
+
+def test_named_route_never_receives_roster_name(roster_config, monkeypatch):
+    calls = []
+    monkeypatch.setattr("litellm.completion", _fake_completion(calls, "ok"))
+    config = {"llm": {"route": "local-ollama"}, "paths": {"database_file": roster_config}}
+    get_provider(config, web_mode=True).generate([f"{ROSTER_NAME} asked a question"])
+    assert calls and ROSTER_NAME not in calls[0] and "Student A" in calls[0]

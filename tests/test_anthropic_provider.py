@@ -1,11 +1,14 @@
 """
 Tests for Anthropic Claude provider support.
 
+Since the model gateway (ADR 0002) both are LiteLLM routes; request details
+are checked at the litellm.completion boundary.
+
 Verifies:
-- AnthropicProvider uses the anthropic SDK
-- VertexAnthropicProvider uses AnthropicVertex
+- Anthropic routes send the right model, key, JSON instruction and images
+- Claude on Vertex passes project and region
 - PROVIDER_REGISTRY has entries for both
-- get_provider() returns correct classes
+- get_provider() builds the right routes
 - get_provider_info() includes both providers
 - Test-provider endpoint handles anthropic
 """
@@ -13,15 +16,14 @@ Verifies:
 import json
 import os
 import tempfile
-from unittest.mock import MagicMock, patch
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 
 from src.llm_provider import (
-    _ANTHROPIC_AVAILABLE,
     PROVIDER_REGISTRY,
-    AnthropicProvider,
-    VertexAnthropicProvider,
+    LiteLLMProvider,
     get_provider,
     get_provider_info,
 )
@@ -54,169 +56,127 @@ class TestProviderRegistryEntries:
         assert "vertex_location" in meta["requires_config"]
 
 
-class TestAnthropicProviderInit:
-    """Test AnthropicProvider initialization."""
+ANTHROPIC_CONFIG = {"llm": {"provider": "anthropic", "mode": "production", "api_key": "test-key"}}
+VERTEX_ANTHROPIC_CONFIG = {
+    "llm": {
+        "provider": "vertex-anthropic",
+        "mode": "production",
+        "vertex_project_id": "my-project",
+        "vertex_location": "us-east5",
+    }
+}
 
-    def test_creates_client_with_api_key(self):
-        with patch("anthropic.Anthropic") as MockClient:
-            provider = AnthropicProvider(api_key="test-key")
-            MockClient.assert_called_once_with(api_key="test-key")
 
-    def test_stores_model_name(self):
-        with patch("anthropic.Anthropic"):
-            provider = AnthropicProvider(api_key="test-key", model_name="claude-opus-4-20250514")
-            assert provider._model_name == "claude-opus-4-20250514"
+class TestAnthropicRoute:
+    """Anthropic is an anthropic/ LiteLLM route (was: anthropic.Anthropic client)."""
+
+    def test_route_sends_api_key(self, fake_litellm):
+        get_provider(ANTHROPIC_CONFIG, web_mode=True).generate(["Hi"])
+        assert fake_litellm.last["api_key"] == "test-key"
+
+    def test_stores_model_name(self, fake_litellm):
+        config = {"llm": {**ANTHROPIC_CONFIG["llm"], "model_name": "claude-opus-4-20250514"}}
+        provider = get_provider(config, web_mode=True)
+        assert provider.route.model == "anthropic/claude-opus-4-20250514"
+        provider.generate(["Hi"])
+        assert fake_litellm.last["model"] == "anthropic/claude-opus-4-20250514"
 
     def test_default_model(self):
-        import inspect
-
-        sig = inspect.signature(AnthropicProvider.__init__)
-        default = sig.parameters["model_name"].default
-        assert "claude" in default
+        assert "claude" in PROVIDER_REGISTRY["anthropic"]["default_model"]
+        assert PROVIDER_REGISTRY["anthropic"]["litellm_prefix"] == "anthropic"
 
 
-class TestAnthropicProviderGenerate:
-    """Test AnthropicProvider.generate() with mocked client."""
+class TestAnthropicGenerate:
+    """generate() on an Anthropic route, checked at the litellm.completion boundary."""
 
-    def _make_provider(self):
-        with patch("anthropic.Anthropic") as MockClient:
-            mock_client = MockClient.return_value
-            provider = AnthropicProvider(api_key="test-key")
-            provider.client = mock_client
-            return provider, mock_client
-
-    def test_generate_calls_messages_create(self):
-        provider, mock_client = self._make_provider()
-        mock_content = MagicMock()
-        mock_content.text = "Hello!"
-        mock_response = MagicMock()
-        mock_response.content = [mock_content]
-        mock_response.usage = None
-        mock_client.messages.create.return_value = mock_response
-
-        result = provider.generate(["Hello"])
-        mock_client.messages.create.assert_called_once()
+    def test_generate_calls_completion_and_returns_text(self, fake_litellm):
+        fake_litellm.reply = "Hello!"
+        result = get_provider(ANTHROPIC_CONFIG, web_mode=True).generate(["Hello"])
+        assert len(fake_litellm.calls) == 1
         assert result == "Hello!"
 
-    def test_generate_json_mode_adds_system_prompt(self):
-        provider, mock_client = self._make_provider()
-        mock_content = MagicMock()
-        mock_content.text = '{"data": true}'
-        mock_response = MagicMock()
-        mock_response.content = [mock_content]
-        mock_response.usage = None
-        mock_client.messages.create.return_value = mock_response
+    def test_generate_json_mode_adds_system_prompt(self, fake_litellm):
+        get_provider(ANTHROPIC_CONFIG, web_mode=True).generate(["Hello"], json_mode=True)
+        messages = fake_litellm.last["messages"]
+        assert messages[0] == {"role": "system", "content": "Respond only with valid JSON."}
 
-        provider.generate(["Hello"], json_mode=True)
-        call_kwargs = mock_client.messages.create.call_args.kwargs
-        assert call_kwargs.get("system") == "Respond only with valid JSON."
+    def test_generate_no_json_mode_no_system(self, fake_litellm):
+        get_provider(ANTHROPIC_CONFIG, web_mode=True).generate(["Hello"], json_mode=False)
+        assert all(m["role"] != "system" for m in fake_litellm.last["messages"])
 
-    def test_generate_no_json_mode_no_system(self):
-        provider, mock_client = self._make_provider()
-        mock_content = MagicMock()
-        mock_content.text = "plain text"
-        mock_response = MagicMock()
-        mock_response.content = [mock_content]
-        mock_response.usage = None
-        mock_client.messages.create.return_value = mock_response
-
-        provider.generate(["Hello"], json_mode=False)
-        call_kwargs = mock_client.messages.create.call_args.kwargs
-        assert "system" not in call_kwargs
-
-    def test_generate_error_raises_provider_error(self):
+    def test_generate_error_raises_provider_error(self, fake_litellm):
         from src.llm_provider import ProviderError
 
-        provider, mock_client = self._make_provider()
-        mock_client.messages.create.side_effect = Exception("API error")
-
+        fake_litellm.error = Exception("API error")
         with pytest.raises(ProviderError):
-            provider.generate(["Hi"])
+            get_provider(ANTHROPIC_CONFIG, web_mode=True).generate(["Hi"])
 
-    def test_generate_logs_cost(self):
-        provider, mock_client = self._make_provider()
-        mock_usage = MagicMock()
-        mock_usage.input_tokens = 100
-        mock_usage.output_tokens = 50
-        mock_content = MagicMock()
-        mock_content.text = "response"
-        mock_response = MagicMock()
-        mock_response.content = [mock_content]
-        mock_response.usage = mock_usage
-        mock_client.messages.create.return_value = mock_response
-
+    def test_generate_logs_cost(self, fake_litellm):
+        fake_litellm.usage = SimpleNamespace(prompt_tokens=100, completion_tokens=50)
+        provider = get_provider(ANTHROPIC_CONFIG, web_mode=True)
         with patch("src.cost_tracking.log_api_call") as mock_log:
             provider.generate(["Hello"])
-            mock_log.assert_called_once_with("anthropic", provider._model_name, 100, 50)
+            mock_log.assert_called_once_with("anthropic", provider.route.model, 100, 50)
 
 
-class TestAnthropicProviderImage:
-    """Test AnthropicProvider.prepare_image_context()."""
+class TestImageContext:
+    """prepare_image_context() now returns one format; LiteLLM converts it per provider."""
 
     def test_image_context_format(self, tmp_path):
-        with patch("anthropic.Anthropic"):
-            provider = AnthropicProvider(api_key="test-key")
-
-        # Create a tiny PNG file
+        provider = get_provider(ANTHROPIC_CONFIG, web_mode=True)
         img_path = tmp_path / "test.png"
         img_path.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16)
 
         result = provider.prepare_image_context(str(img_path))
-        assert result["type"] == "image"
-        assert result["source"]["type"] == "base64"
-        assert result["source"]["media_type"] == "image/png"
-        assert len(result["source"]["data"]) > 0
+        assert result["type"] == "image_url"
+        assert result["image_url"]["url"].startswith("data:image/png;base64,")
+        assert len(result["image_url"]["url"]) > len("data:image/png;base64,")
+
+    def test_image_part_reaches_completion(self, tmp_path, fake_litellm):
+        provider = get_provider(ANTHROPIC_CONFIG, web_mode=True)
+        img_path = tmp_path / "test.png"
+        img_path.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16)
+        provider.generate(["Describe this", provider.prepare_image_context(str(img_path))])
+        content = fake_litellm.last["messages"][-1]["content"]
+        assert [c["type"] for c in content] == ["text", "image_url"]
 
 
-class TestVertexAnthropicProviderInit:
-    """Test VertexAnthropicProvider initialization."""
+class TestVertexAnthropicRoute:
+    """Claude on Vertex AI is a vertex_ai/ LiteLLM route (was: AnthropicVertex client)."""
 
-    def test_creates_vertex_client(self):
-        with patch("anthropic.AnthropicVertex") as MockVertex:
-            provider = VertexAnthropicProvider(project_id="my-project", location="us-east5")
-            MockVertex.assert_called_once_with(project_id="my-project", region="us-east5")
+    def test_passes_project_and_region(self, fake_litellm):
+        get_provider(VERTEX_ANTHROPIC_CONFIG, web_mode=True).generate(["Hi"])
+        assert fake_litellm.last["vertex_project"] == "my-project"
+        assert fake_litellm.last["vertex_location"] == "us-east5"
 
-    def test_stores_model_name(self):
-        with patch("anthropic.AnthropicVertex"):
-            provider = VertexAnthropicProvider(
-                project_id="proj", location="us-east5", model_name="claude-opus-4@20250514"
-            )
-            assert provider._model_name == "claude-opus-4@20250514"
+    def test_stores_model_name(self, fake_litellm):
+        config = {"llm": {**VERTEX_ANTHROPIC_CONFIG["llm"], "model_name": "claude-opus-4@20250514"}}
+        provider = get_provider(config, web_mode=True)
+        assert provider.route.model == "vertex_ai/claude-opus-4@20250514"
 
-    def test_generate_logs_vertex_anthropic(self):
-        with patch("anthropic.AnthropicVertex"):
-            provider = VertexAnthropicProvider(project_id="proj", location="us-east5")
-        mock_client = MagicMock()
-        provider.client = mock_client
-        mock_usage = MagicMock()
-        mock_usage.input_tokens = 200
-        mock_usage.output_tokens = 100
-        mock_content = MagicMock()
-        mock_content.text = "response"
-        mock_response = MagicMock()
-        mock_response.content = [mock_content]
-        mock_response.usage = mock_usage
-        mock_client.messages.create.return_value = mock_response
-
+    def test_generate_logs_vertex_anthropic(self, fake_litellm):
+        fake_litellm.usage = SimpleNamespace(prompt_tokens=200, completion_tokens=100)
+        provider = get_provider(VERTEX_ANTHROPIC_CONFIG, web_mode=True)
         with patch("src.cost_tracking.log_api_call") as mock_log:
             provider.generate(["Hello"])
-            mock_log.assert_called_once_with("vertex-anthropic", provider._model_name, 200, 100)
+            mock_log.assert_called_once_with("vertex-anthropic", provider.route.model, 200, 100)
 
 
 class TestGetProviderFactory:
-    """Test get_provider() returns correct Anthropic classes."""
+    """Test get_provider() for Anthropic routes."""
 
-    def test_anthropic_returns_anthropic_provider(self):
+    def test_anthropic_returns_litellm_provider(self):
         config = {"llm": {"provider": "anthropic", "mode": "production"}}
-        with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}), patch("anthropic.Anthropic"):
+        with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}):
             provider = get_provider(config, web_mode=True)
-            assert isinstance(provider, AnthropicProvider)
+            assert isinstance(provider, LiteLLMProvider)
+            assert provider.route.name == "anthropic"
 
     def test_anthropic_uses_registry_default_model(self):
         config = {"llm": {"provider": "anthropic", "mode": "production"}}
-        with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}), patch("anthropic.Anthropic"):
+        with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}):
             provider = get_provider(config, web_mode=True)
-            assert provider._model_name == PROVIDER_REGISTRY["anthropic"]["default_model"]
+            assert provider.route.model == "anthropic/" + PROVIDER_REGISTRY["anthropic"]["default_model"]
 
     def test_anthropic_error_on_missing_key(self):
         config = {"llm": {"provider": "anthropic", "mode": "production"}}
@@ -261,9 +221,8 @@ class TestGetProviderInfo:
     def test_vertex_anthropic_unavailable_without_config(self):
         info = get_provider_info({"llm": {}})
         va = [p for p in info if p["key"] == "vertex-anthropic"][0]
-        if _ANTHROPIC_AVAILABLE:
-            assert va["available"] is False
-            assert "Missing config" in va["reason"]
+        assert va["available"] is False
+        assert "Missing config" in va["reason"]
 
 
 class TestTestProviderEndpoint:

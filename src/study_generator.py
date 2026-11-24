@@ -189,7 +189,7 @@ def generate_study_material(
     try:
         from src.llm_provider import get_provider
 
-        provider = get_provider(config, web_mode=True)
+        provider = get_provider(config, web_mode=True, task="study")
 
         # Check if mock provider — use specialized mock response
         provider_name = config.get("llm", {}).get("provider", "mock")

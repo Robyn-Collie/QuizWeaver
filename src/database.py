@@ -575,6 +575,27 @@ class NeverSendTerm(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
+class GatewayUsage(Base):
+    """One language-model request recorded by the model gateway.
+
+    Used for per-teacher monthly budget caps and for the Model Lab's cost and
+    latency comparisons. Holds no prompt or response text.
+    """
+
+    __tablename__ = "gateway_usage"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    route = Column(String, nullable=False)
+    model = Column(String, nullable=False)
+    policy = Column(String, nullable=False)
+    task = Column(String, nullable=False)
+    input_tokens = Column(Integer, default=0)
+    output_tokens = Column(Integer, default=0)
+    cost_usd = Column(Float, default=0.0)
+    latency_ms = Column(Integer, default=0)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
 def get_database_url(db_path=None, url=None):
     """Resolve the database connection URL.
 

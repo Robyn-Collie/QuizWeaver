@@ -117,7 +117,7 @@ def generate_exit_ticket(
 
     # Call LLM (no critic pass for exit tickets)
     try:
-        llm = get_provider(run_config, web_mode=True)
+        llm = get_provider(run_config, web_mode=True, task="exit_ticket")
         response = llm.generate([prompt], json_mode=True)
         questions_data = json.loads(response)
         if not isinstance(questions_data, list):

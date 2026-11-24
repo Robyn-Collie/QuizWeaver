@@ -2,7 +2,7 @@
 name = "quizweaver"
 version = "0.12.0"
 description = "A language-model-assisted teaching platform"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = {text = "MIT"}
 
 [tool.ruff]

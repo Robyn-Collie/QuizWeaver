@@ -97,6 +97,9 @@ def mini_migrations(tmp_path):
         "    id INTEGER PRIMARY KEY,\n"
         "    term TEXT NOT NULL UNIQUE\n"
         ");\n"
+        "CREATE TABLE IF NOT EXISTS gateway_usage (\n"
+        "    id INTEGER PRIMARY KEY\n"
+        ");\n"
     )
     (mig_dir / "001_init.sql").write_text(sql)
     return str(mig_dir)

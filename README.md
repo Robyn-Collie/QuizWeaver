@@ -112,6 +112,12 @@ QuizWeaver is built on research-backed principles for responsible use of languag
 - **Shown, not hidden** -- Each quiz's "How This Quiz Was Generated" panel lists what was replaced, and Settings > Privacy Guard lets you paste text to see exactly what would be sent
 - **No off switch for roster names** -- Rosters stay in the local database, and a policy test fails the build if any code path can reach a provider without the guard. See [ADR 0001](docs/adr/0001-privacy-guard.md)
 
+### Model Gateway
+- **One way out** -- Every real model is reached through a single gateway on [LiteLLM](https://github.com/BerriAI/litellm): Gemini, Claude, OpenAI, Vertex AI, Ollama, or any OpenAI-compatible server
+- **Data policy on every route** -- Routes are tagged `local`, `zero-retention` or `standard`. Each kind of request declares the least private route it may use, and the gateway refuses anything below it (student work is local-only)
+- **Per-teacher budgets** -- Each teacher can have a monthly cap; spending is recorded locally per request, and cloud calls stop at the cap while Mock and local models keep working
+- **Pinned and hash-checked** -- LiteLLM is pinned to an exact, vetted release and installed from a hash-locked file. See [ADR 0002](docs/adr/0002-model-gateway.md)
+
 ### AI Literacy & Transparency (Glass Box)
 - **Prompt Summary** -- After generation, teachers can see exactly what prompt was sent to the language model and what context was included
 - **Critic Feedback** -- When the quality critic rejects questions, rejection reasons are shown so teachers understand why
@@ -128,7 +134,7 @@ QuizWeaver is built on research-backed principles for responsible use of languag
 
 ### The Easy Way (Recommended)
 
-1. Install [Python 3.9+](https://www.python.org/downloads/) (check "Add Python to PATH" on Windows)
+1. Install [Python 3.10+](https://www.python.org/downloads/) (check "Add Python to PATH" on Windows)
 2. Download and extract QuizWeaver
 3. **Windows:** Double-click `run.bat`
 4. **macOS / Linux:** Open a terminal and run `chmod +x run.sh && ./run.sh`
@@ -138,7 +144,7 @@ The launcher installs dependencies, creates the database, and opens your browser
 ### Manual Setup
 
 ```bash
-pip install -r requirements.txt
+pip install --require-hashes -r requirements.lock
 python -c "
 import yaml
 with open('config.yaml') as f:
@@ -191,6 +197,23 @@ llm:
 
 Mock mode produces placeholder content for exploring all features at zero cost. No API key needed.
 
+### Routes, Data Policy and Budgets
+
+Every real model is reached through the model gateway. `model_routes.yaml` lists named routes, each tagged with a data policy (`local`, `zero-retention` or `standard`). Pick one in `config.yaml`, and optionally set budgets and stricter policies:
+
+```yaml
+# config.yaml
+llm:
+  route: local-ollama          # or keep using llm.provider: gemini, anthropic, ...
+gateway:
+  default_monthly_cap_usd: 5   # per teacher; local and Mock are always free
+  teacher_caps: {"3": 10}      # by user id
+  task_policies:
+    reteach: zero-retention    # tighten any request type; loosening is ignored
+```
+
+Tag a route `zero-retention` only if your school or district has that agreement with the provider. See [ADR 0002](docs/adr/0002-model-gateway.md).
+
 ---
 
 ## Architecture
@@ -211,7 +234,9 @@ Classroom  Lesson    Standards
          |
     Privacy Guard (roster names, emails, phones, IDs, addresses, never-send list -> placeholders)
          |
-    LLM Provider (Mock | Gemini | Anthropic | OpenAI | Ollama | Vertex AI)
+    Model Gateway (route data policy per task, per-teacher budget, usage ledger)
+         |
+    Mock  |  LiteLLM -> Ollama (local) | Gemini | Anthropic | OpenAI | Vertex AI | any OpenAI-compatible
          |
     Cost Tracking (per-action, per-provider, budget thresholds)
          |

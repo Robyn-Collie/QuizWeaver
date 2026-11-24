@@ -111,7 +111,7 @@ class GeneratorAgent:
                      via get_provider (which may trigger an approval prompt).
         """
         self.config = config
-        self.provider = provider or get_provider(config)
+        self.provider = provider or get_provider(config, task="quiz_generation")
         self.base_prompt = load_prompt("generator_prompt.txt")
 
     def generate(self, context: Dict[str, Any], feedback: Optional[str] = None) -> List[Dict[str, Any]]:
@@ -375,7 +375,7 @@ class CriticAgent:
                      via get_provider (which may trigger an approval prompt).
         """
         self.config = config
-        self.provider = provider or get_provider(config)
+        self.provider = provider or get_provider(config, task="critic")
         self.base_prompt = load_prompt("critic_prompt.txt")
 
     def critique(
@@ -561,7 +561,7 @@ class Orchestrator:
         """
         self.config = config
         # Create generator provider
-        provider = get_provider(config, web_mode=web_mode)
+        provider = get_provider(config, web_mode=web_mode, task="quiz_generation")
         self.generator = GeneratorAgent(config, provider=provider)
 
         # Build critic config — may use a separate provider

@@ -145,6 +145,42 @@ def mock_provider():
     return MockLLMProvider()
 
 
+class FakeLiteLLM:
+    """Stand-in for ``litellm.completion``: records every call, sends nothing.
+
+    Set ``reply`` for the returned text, ``usage`` to a
+    ``SimpleNamespace(prompt_tokens=..., completion_tokens=...)`` for token
+    counts, or ``error`` to an exception to raise.
+    """
+
+    def __init__(self):
+        self.calls = []
+        self.reply = "response"
+        self.usage = None
+        self.error = None
+
+    def __call__(self, **kwargs):
+        from types import SimpleNamespace
+
+        self.calls.append(kwargs)
+        if self.error is not None:
+            raise self.error
+        message = SimpleNamespace(content=self.reply)
+        return SimpleNamespace(choices=[SimpleNamespace(message=message)], usage=self.usage)
+
+    @property
+    def last(self):
+        return self.calls[-1]
+
+
+@pytest.fixture
+def fake_litellm(monkeypatch):
+    """Replace ``litellm.completion`` (the gateway's only exit) with a recorder."""
+    fake = FakeLiteLLM()
+    monkeypatch.setattr("litellm.completion", fake)
+    return fake
+
+
 # ---------------------------------------------------------------------------
 # Data builder fixtures
 # ---------------------------------------------------------------------------

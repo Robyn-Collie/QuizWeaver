@@ -236,7 +236,7 @@ def test_provider():
             os.environ["ANTHROPIC_API_KEY"] = api_key
 
         start = time.time()
-        provider = get_provider(temp_config, web_mode=True)
+        provider = get_provider(temp_config, web_mode=True, task="connection_test")
         provider.generate(["Say hello in one sentence."])
         elapsed_ms = int((time.time() - start) * 1000)
 
