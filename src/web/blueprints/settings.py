@@ -114,6 +114,48 @@ def settings():
     )
 
 
+@settings_bp.route("/settings/api-tokens", methods=["GET", "POST"])
+@login_required
+def api_tokens():
+    """Create, list and revoke the teacher's REST API tokens (ADR 0006)."""
+    from src.services import ServiceError
+    from src.services import tokens as token_services
+
+    ctx = service_context()
+    new_token = None
+    error = None
+    if ctx.teacher_id is None:
+        error = "API tokens belong to a teacher account. Sign in with your username to manage them."
+    elif request.method == "POST":
+        try:
+            if request.form.get("action") == "revoke":
+                token_id = request.form.get("token_id", type=int)
+                if token_id is None:
+                    raise ServiceError("invalid_request", "Choose a token to revoke.")
+                revoked = token_services.revoke_token(ctx, token_services.RevokeTokenRequest(token_id=token_id))
+                flash(f"Token '{revoked.name}' revoked.", "success")
+                return redirect(url_for("settings.api_tokens"), code=303)
+            scope = request.form.get("scope", "read")
+            created = token_services.create_token(
+                ctx,
+                token_services.CreateTokenRequest(
+                    name=request.form.get("name", "").strip()[:100], scope=scope if scope == "write" else "read"
+                ),
+            )
+            new_token = created.token
+        except ServiceError as exc:
+            error = exc.user_message
+    tokens = token_services.list_tokens(ctx).items if ctx.teacher_id is not None else []
+    response = render_template("settings/api_tokens.html", tokens=tokens, new_token=new_token, error=error)
+    if new_token:
+        # The page shows a secret once; keep it out of caches.
+        from flask import make_response
+
+        response = make_response(response)
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 # --- API Audit Log (E2E testing/transparency) ---
 
 

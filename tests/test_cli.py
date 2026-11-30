@@ -1631,3 +1631,156 @@ class TestPrivacyCommands:
         out = capsys.readouterr().out
         assert "[OK] Added." in out
         assert "[OK] Removed." in out
+
+
+# ---------------------------------------------------------------------------
+# Service-layer commands (ADR 0003, ADR 0006)
+# ---------------------------------------------------------------------------
+
+
+def _gen_args(class_id, **overrides):
+    args = {
+        "class_id": class_id,
+        "count": 3,
+        "grade": None,
+        "topics": "photosynthesis",
+        "notes_file": None,
+        "standards": None,
+        "types": "mc,tf",
+        "difficulty": 3,
+        "provider": None,
+    }
+    args.update(overrides)
+    return argparse.Namespace(**args)
+
+
+class TestServiceLayerCommands:
+    def test_generate_quiz_with_mock(self, mock_config, sample_class, capsys):
+        from src.cli.quiz_commands import handle_generate_quiz
+
+        handle_generate_quiz(mock_config, _gen_args(sample_class))
+        out = capsys.readouterr().out
+        assert "[OK] Generated quiz" in out
+        assert "view-quiz" in out
+
+    def test_generate_quiz_unknown_class(self, mock_config, capsys):
+        from src.cli.quiz_commands import handle_generate_quiz
+
+        handle_generate_quiz(mock_config, _gen_args(999))
+        assert "[FAIL] Class not found." in capsys.readouterr().out
+
+    def test_generate_quiz_paid_route_declined_uses_mock(self, mock_config, sample_class, capsys, monkeypatch):
+        from src.cli.quiz_commands import handle_generate_quiz
+
+        monkeypatch.setenv("GEMINI_API_KEY", "test-key-not-real")
+        monkeypatch.setattr("builtins.input", lambda: "no")
+        handle_generate_quiz(mock_config, _gen_args(sample_class, count=2, provider="gemini"))
+        out = capsys.readouterr().out
+        assert "Switching to mock provider" in out
+        assert "[OK] Generated quiz" in out
+
+    def test_regenerate_question(self, mock_config, temp_db, sample_quiz, capsys):
+        from src.cli.quiz_commands import handle_regenerate_question
+
+        _, session, _ = temp_db
+        qid = session.query(Question).filter_by(quiz_id=sample_quiz).first().id
+        handle_regenerate_question(mock_config, argparse.Namespace(question_id=qid, notes="harder"))
+        assert f"[OK] Question {qid} regenerated" in capsys.readouterr().out
+
+    def test_regenerate_missing_question(self, mock_config, capsys):
+        from src.cli.quiz_commands import handle_regenerate_question
+
+        handle_regenerate_question(mock_config, argparse.Namespace(question_id=9999, notes=""))
+        assert "[FAIL] Question not found." in capsys.readouterr().out
+
+    def test_quiz_levels(self, mock_config, sample_quiz, capsys):
+        from src.cli.quiz_commands import handle_quiz_levels
+
+        handle_quiz_levels(mock_config, argparse.Namespace(quiz_id=sample_quiz))
+        out = capsys.readouterr().out
+        assert "3 question(s)" in out
+        assert "Remember" in out and "(100.0%)" in out
+
+    def test_export_student_copy(self, mock_config, sample_quiz, capsys, tmp_path):
+        from src.cli.quiz_commands import handle_export_quiz
+
+        out_file = str(tmp_path / "student.csv")
+        handle_export_quiz(
+            mock_config, argparse.Namespace(quiz_id=sample_quiz, fmt="csv", output=out_file, student=True)
+        )
+        assert "[OK]" in capsys.readouterr().out
+        assert os.path.exists(out_file)
+
+    def test_readability(self, mock_config, capsys):
+        from src.cli.tools_commands import handle_readability
+
+        handle_readability(
+            mock_config,
+            argparse.Namespace(text="Cells are small. They make up all living things.", file=None, grade="7"),
+        )
+        out = capsys.readouterr().out
+        assert "[OK] Flesch-Kincaid grade level" in out
+        assert "Grade 7 Lexile band: 970L-1120L" in out
+
+    def test_readability_empty(self, mock_config, capsys):
+        from src.cli.tools_commands import handle_readability
+
+        handle_readability(mock_config, argparse.Namespace(text="  ", file=None, grade=None))
+        assert "[FAIL]" in capsys.readouterr().out
+
+    def test_search_bank(self, mock_config, temp_db, sample_quiz, capsys):
+        from src.cli.tools_commands import handle_search_bank
+
+        _, session, _ = temp_db
+        q = session.query(Question).filter_by(quiz_id=sample_quiz).first()
+        q.saved_to_bank = 1
+        session.commit()
+        handle_search_bank(mock_config, argparse.Namespace(search="answer", q_type=None, limit=10))
+        assert "Total: 1 saved question(s)" in capsys.readouterr().out
+
+    def test_search_bank_empty(self, mock_config, capsys):
+        from src.cli.tools_commands import handle_search_bank
+
+        handle_search_bank(mock_config, argparse.Namespace(search="", q_type=None, limit=10))
+        assert "No saved questions found." in capsys.readouterr().out
+
+    def test_lookup_standard_missing(self, mock_config, capsys):
+        from src.cli.standards_commands import handle_lookup_standard
+
+        handle_lookup_standard(mock_config, argparse.Namespace(code="NOPE 0.0"))
+        assert "[FAIL] Standard not found." in capsys.readouterr().out
+
+    def test_api_token_lifecycle(self, mock_config, temp_db, capsys):
+        from src.cli.tools_commands import handle_api_token
+        from src.database import ApiToken
+        from src.web.auth import create_user
+
+        _, session, _ = temp_db
+        create_user(session, "cli_teacher", "longpassword1")
+
+        def run(**kw):
+            base = {"user": "cli_teacher", "name": None, "scope": "read", "token_id": None}
+            base.update(kw)
+            handle_api_token(mock_config, argparse.Namespace(**base))
+            return capsys.readouterr().out
+
+        out = run(action="create", name="laptop", scope="write")
+        assert "[OK] Created write token" in out
+        secret = [line.strip() for line in out.splitlines() if line.strip().startswith("qw_")][0]
+        session.expire_all()
+        row = session.query(ApiToken).one()
+        assert secret not in (row.token_hash, row.token_prefix)
+
+        out = run(action="list")
+        assert "laptop" in out and "active" in out and secret not in out
+
+        assert "[OK] Revoked token" in run(action="revoke", token_id=row.id)
+        assert "revoked" in run(action="list")
+
+    def test_api_token_unknown_user(self, mock_config, capsys):
+        from src.cli.tools_commands import handle_api_token
+
+        handle_api_token(
+            mock_config, argparse.Namespace(action="list", user="nobody", name=None, scope="read", token_id=None)
+        )
+        assert "[FAIL] No user named 'nobody'." in capsys.readouterr().out

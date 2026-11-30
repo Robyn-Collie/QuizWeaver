@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quizweaver-client"
+version = "1.0.0"
+description = "Typed Python client for the QuizWeaver REST API (/api/v1)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+dependencies = []  # standard library only
+
+[tool.setuptools]
+packages = ["quizweaver_client"]
+
+[tool.setuptools.package-data]
+quizweaver_client = ["py.typed"]

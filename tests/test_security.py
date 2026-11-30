@@ -488,3 +488,82 @@ class TestSourceDocumentUploadCSRF:
         )
         # Should be 400 (CSRF rejection) or 404 (route not yet implemented)
         assert resp.status_code in (400, 404)
+
+
+class TestServiceLayerSecurity:
+    """Class-section ownership on web routes, and the API token page (ADR 0003, ADR 0006)."""
+
+    @pytest.fixture
+    def two_teachers(self, secure_app_with_user):
+        from src.database import Class, Quiz, User
+
+        session = get_session(secure_app_with_user.config["DB_ENGINE"])
+        create_user(session, "otherteacher", "securepass98")
+        other = session.query(User).filter_by(username="otherteacher").one()
+        cls = Class(name="Other class", standards="[]", config="{}", owner_id=other.id)
+        session.add(cls)
+        session.commit()
+        quiz = Quiz(title="Other quiz", class_id=cls.id, status="generated", style_profile="{}")
+        session.add(quiz)
+        session.commit()
+        ids = {"class": cls.id, "quiz": quiz.id, "other": other.id}
+        session.close()
+        return ids
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "/classes/{class}",
+            "/classes/{class}/roster",
+            "/classes/{class}/generate",
+            "/classes/{class}/quizzes",
+            "/quizzes/{quiz}",
+            "/quizzes/{quiz}/export/csv",
+        ],
+    )
+    def test_other_teachers_class_pages_are_404(self, csrf_client, two_teachers, path):
+        assert csrf_client.get(path.format(**two_teachers)).status_code == 404
+
+    def test_other_teachers_class_not_listed(self, csrf_client, two_teachers):
+        assert b"Other class" not in csrf_client.get("/classes").data
+        assert b"Other quiz" not in csrf_client.get("/quizzes").data
+
+    def test_owner_can_open_own_class(self, secure_app_with_user, two_teachers):
+        client = secure_app_with_user.test_client()
+        with client.session_transaction() as sess:
+            sess["logged_in"] = True
+            sess["user_id"] = two_teachers["other"]
+        assert client.get(f"/quizzes/{two_teachers['quiz']}").status_code == 200
+
+    def test_api_tokens_page_requires_login(self, secure_app_with_user):
+        assert secure_app_with_user.test_client().get("/settings/api-tokens").status_code == 303
+
+    def test_api_tokens_post_requires_csrf(self, secure_app_with_user):
+        client = secure_app_with_user.test_client()
+        with client.session_transaction() as sess:
+            sess["logged_in"] = True
+            sess["user_id"] = 1
+        assert client.post("/settings/api-tokens", data={"name": "x"}).status_code == 400
+
+    def test_new_token_shown_once_and_not_cached(self, csrf_client):
+        import re
+
+        resp = csrf_client.post("/settings/api-tokens", data={"action": "create", "name": "laptop", "scope": "write"})
+        html = resp.get_data(as_text=True)
+        assert resp.headers["Cache-Control"] == "no-store"
+        secret = re.search(r"(qw_[A-Za-z0-9_\-]{20,})", html).group(1)
+        assert secret not in csrf_client.get("/settings/api-tokens").get_data(as_text=True)
+
+    def test_revoke_only_own_tokens(self, csrf_client, two_teachers, secure_app_with_user):
+        from src.database import ApiToken
+        from src.services import RequestContext
+        from src.services import tokens as token_services
+
+        session = get_session(secure_app_with_user.config["DB_ENGINE"])
+        ctx = RequestContext(teacher_id=two_teachers["other"], session=session, config={}, source="web")
+        created = token_services.create_token(ctx, token_services.CreateTokenRequest(name="theirs"))
+        session.close()
+        csrf_client.post("/settings/api-tokens", data={"action": "revoke", "token_id": created.details.id})
+        session = get_session(secure_app_with_user.config["DB_ENGINE"])
+        assert session.get(ApiToken, created.details.id).revoked_at is None
+        session.close()
