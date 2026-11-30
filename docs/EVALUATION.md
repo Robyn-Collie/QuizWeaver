@@ -116,7 +116,47 @@ refuses a mismatch.
 
 ## Example: a local Qwen run
 
-RESULTS_PLACEHOLDER
+`evals/results/ela-literature-6-8/v1/local-ollama/2026-11-30_7f49db0b_qwen3.8-27b.json` is a
+complete run of the literature set on a local model, committed as a reference.
+
+| | |
+|---|---|
+| Model | `qwen3.8:27b` through Ollama (`ollama_chat/qwen3.8:27b`): 27.3B parameters, Q4_K_M, llama.cpp runner, 32k context |
+| Route | `local-ollama` (policy `local`; nothing left the computer) |
+| Settings | temperature 0.2, seed 7, timeout 1500 s, retries 0 |
+| Hardware | one RTX 3090, power-capped at 280 W; one job at a time |
+| Runtime | 256 s for 7 cases (32 to 48 s each), with the model already loaded; about 1,600 to 2,000 output tokens per case |
+| Command | `python main.py eval run --set ela-literature-6-8 --route local-ollama --model ollama_chat/qwen3.8:27b --temperature 0.2 --seed 7 --timeout 1500 --retries 0` |
+
+Results (`eval compare` against the Mock result):
+
+| Metric | Mock | qwen3.8:27b |
+|---|---|---|
+| deterministic_pass | 0.000 | 0.857 |
+| schema_valid_rate | 0.472 | 0.857 |
+| count_match | 0.000 | 0.857 |
+| type_compliance_rate | 0.065 | 0.857 |
+| standard_coverage | 0.000 | 0.857 |
+| cognitive_distribution_match | 0.645 | 0.857 |
+| grounding_rate | 0.041 | 0.857 |
+| reading_level_ok | 0.000 | 0.429 |
+
+- Six of seven cases passed every hard check, with the requested 4 questions, the right types,
+  one question per Bloom's level, and every question grounded in the passage.
+- The seventh case (`lazarus-new-colossus`) returned about 1,800 tokens that the generator could
+  not parse into a question list. That run was made before the runner started keeping a preview
+  of unparseable replies, so the reply is not in the file.
+- In three of the six parsed cases the question wording read at grade 10.4 to 10.8, above the
+  limit of 10 for a 6-8 band (band top plus 2). So `reading_level_ok` is the clearest thing to
+  improve in the prompt.
+- The run was made at commit `c38da3a`. Its stored prompt hash (`7f49db0be9f8`) predates a change
+  in how file names are keyed; the per-file hashes (`generator_prompt.txt` `b13c634952ce`,
+  `critic_prompt.txt` `555dbec9557a`) match today's prompts. Re-scoring its stored questions with
+  the final checks gives the same numbers.
+- Timing depends heavily on what else is using the GPU. With other programs holding most of the
+  card's memory, a single case took 12 minutes (about 3 tokens/s), and a later full attempt timed
+  out while the model was loading. Close other GPU programs before a local run, and keep sets
+  small.
 
 ## Known issues found by the harness
 
