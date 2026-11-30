@@ -8,5 +8,6 @@ decided, why, and which options were rejected, so the reasoning survives after t
 | [0001](0001-privacy-guard.md) | Deterministic privacy guard on every outbound request | Accepted |
 | [0002](0002-model-gateway.md) | Policy-routed model gateway on LiteLLM | Accepted |
 | [0003](0003-service-layer.md) | One service layer for the web UI, CLI, REST API and MCP server | Proposed |
+| [0004](0004-context-builder.md) | Context Builder: visible, editable, saved context packs | Accepted |
 
 New ADRs copy the shape of 0001: Context, Decision, Options rejected, Consequences.

@@ -1714,9 +1714,7 @@ class TestContextPackCommands:
         from src.cli.lesson_plan_commands import handle_generate_lesson_plan
 
         handle_context_pack(mock_config, _pack_args("save", sample_class))
-        args = argparse.Namespace(
-            class_id=sample_class, topics="cells", standards=None, duration=50, context_pack_id=1
-        )
+        args = argparse.Namespace(class_id=sample_class, topics="cells", standards=None, duration=50, context_pack_id=1)
         handle_generate_lesson_plan(mock_config, args)
         assert "[OK] Generated lesson plan" in capsys.readouterr().out
 
