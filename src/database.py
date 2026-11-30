@@ -87,7 +87,8 @@ class Class(Base):
     standards = Column(JSON)  # Array of standards (e.g., ["SOL 7.1", "SOL 7.2"])
     config = Column(JSON)  # Class-specific config (assumed_knowledge, etc.)
     # Teacher the class section belongs to; NULL = shared (pre-017 classes). See ADR 0006.
-    owner_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    # No ondelete="SET NULL": that would turn a removed teacher's classes into shared ones.
+    owner_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

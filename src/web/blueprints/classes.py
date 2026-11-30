@@ -14,7 +14,7 @@ from flask import (
 )
 
 from src.classroom import delete_class, get_class, list_classes, update_class
-from src.database import Quiz
+from src.database import LessonLog, Quiz
 from src.lesson_tracker import delete_lesson, get_assumed_knowledge, list_lessons, log_lesson
 from src.privacy_terms import get_roster, set_roster
 from src.web.blueprints.helpers import _get_session, login_required, service_context
@@ -46,16 +46,20 @@ def class_create():
                 error="Class name is required.",
             ), 400
 
+        from src.services import ServiceError
         from src.services import classes as class_services
 
-        new_cls = class_services.create_class(
-            service_context(),
-            class_services.CreateClassRequest(
-                name=name,
-                grade_level=request.form.get("grade_level", "").strip() or None,
-                subject=request.form.get("subject", "").strip() or None,
-            ),
-        )
+        try:
+            new_cls = class_services.create_class(
+                service_context(),
+                class_services.CreateClassRequest(
+                    name=name,
+                    grade_level=request.form.get("grade_level", "").strip() or None,
+                    subject=request.form.get("subject", "").strip() or None,
+                ),
+            )
+        except ServiceError as err:
+            return render_template("classes/new.html", error=err.user_message), err.http_status
         flash(f"Class '{new_cls.name}' created successfully.", "success")
         return redirect(url_for("classes.classes_list"), code=303)
 
@@ -220,6 +224,9 @@ def lesson_delete_route(class_id, lesson_id):
     if not class_obj:
         abort(404)
 
+    lesson = session.get(LessonLog, lesson_id)
+    if lesson is None or lesson.class_id != class_id:
+        abort(404)  # the lesson must belong to the class in the URL (and so to this teacher)
     success = delete_lesson(session, lesson_id)
     if not success:
         abort(404)

@@ -469,3 +469,63 @@ class TestSchema:
         schema = json_schema(quizzes.QuizDetail)
         assert "QuestionOut" in schema["$defs"]
         assert "#/$defs/QuestionOut" in json.dumps(schema)
+
+
+# ---------------------------------------------------------------------------
+# Fixes from the cross-vendor review
+# ---------------------------------------------------------------------------
+
+
+class TestReviewFixes:
+    def test_mcp_cannot_mint_tokens(self, world):
+        with pytest.raises(ServiceError) as exc:
+            tokens.create_token(ctx_for(world, "alice", source="mcp"), tokens.CreateTokenRequest(name="x"))
+        assert exc.value.code == "forbidden"
+
+    def test_last_used_written_at_most_once_a_minute(self, world):
+        created = tokens.create_token(ctx_for(world, "alice"), tokens.CreateTokenRequest(name="x"))
+        tokens.authenticate(world["session"], created.token)
+        first = world["session"].get(ApiToken, created.details.id).last_used_at
+        tokens.authenticate(world["session"], created.token)
+        assert world["session"].get(ApiToken, created.details.id).last_used_at == first
+
+    @pytest.mark.parametrize("fmt", ["gift", "qti", "quizizz"])
+    def test_student_copy_refused_for_formats_that_always_include_answers(self, world, fmt):
+        with pytest.raises(ServiceError) as exc:
+            quizzes.export_quiz(
+                ctx_for(world, "alice"),
+                quizzes.ExportQuizRequest(quiz_id=world["a_quiz"].id, format=fmt, student_mode=True),
+            )
+        assert exc.value.code == "invalid_request"
+
+    def test_bytes_become_base64(self):
+        assert to_jsonable(quizzes.ExportResult("a.csv", "text/csv", b"hi"))["content"] == "aGk="
+
+    def test_non_finite_numbers_refused(self):
+        from dataclasses import dataclass
+
+        @dataclass
+        class Body:
+            x: float
+
+        for bad in (float("nan"), float("inf")):
+            with pytest.raises(ServiceError):
+                from_dict(Body, {"x": bad})
+
+    def test_class_id_zero_filters_to_nothing(self, world):
+        page = quizzes.list_quizzes(ctx_for(world, None, source="cli"), quizzes.ListQuizzesRequest(class_id=0))
+        assert page.total == 0
+
+    def test_bank_quiz_without_title(self, world):
+        world["a_quiz"].title = None
+        world["session"].commit()
+        result = question_bank.search_question_bank(ctx_for(world, "alice"), question_bank.QuestionBankSearchRequest())
+        assert "Untitled" in {i.quiz_title for i in result.items}
+
+    def test_owner_fk_does_not_turn_classes_shared(self):
+        from src.database import Class as ClassModel
+
+        fk = next(iter(ClassModel.__table__.c.owner_id.foreign_keys))
+        assert fk.ondelete is None
+        with open("migrations/017_add_api_tokens_and_class_owner.sql", encoding="utf-8") as f:
+            assert "SET NULL" not in f.read().split("ALTER TABLE classes")[1]

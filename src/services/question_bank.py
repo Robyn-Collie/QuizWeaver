@@ -54,7 +54,9 @@ def search_question_bank(ctx: RequestContext, req: QuestionBankSearchRequest) ->
     total = query.count()
     rows = query.order_by(Question.id.desc()).limit(max(1, min(req.limit, 500))).all()
     items = [
-        BankQuestion(question=question_out(q), quiz_id=q.quiz_id, quiz_title=quiz.title if quiz else "N/A")
+        BankQuestion(
+            question=question_out(q), quiz_id=q.quiz_id, quiz_title=(quiz.title or "Untitled") if quiz else "N/A"
+        )
         for q, quiz in rows
     ]
     return QuestionBankResult(items=items, total=total)

@@ -128,7 +128,10 @@ def api_tokens():
         error = "API tokens belong to a teacher account. Sign in with your username to manage them."
     elif request.method == "POST":
         try:
-            if request.form.get("action") == "revoke":
+            action = request.form.get("action", "create")
+            if action not in ("create", "revoke"):
+                raise ServiceError("invalid_request", "Unknown action.")
+            if action == "revoke":
                 token_id = request.form.get("token_id", type=int)
                 if token_id is None:
                     raise ServiceError("invalid_request", "Choose a token to revoke.")
@@ -593,16 +596,21 @@ def api_standards_search():
     if not q:
         return jsonify({"results": []})
 
-    found = standard_services.search_standards(
-        service_context(),
-        standard_services.StandardSearchRequest(
-            q=q[:200],
-            subject=request.args.get("subject", "").strip() or None,
-            grade_band=request.args.get("grade_band", "").strip() or None,
-            standard_set=request.args.get("standard_set", "").strip() or None,
-            limit=50,
-        ),
-    )
+    from src.services import ServiceError
+
+    try:
+        found = standard_services.search_standards(
+            service_context(),
+            standard_services.StandardSearchRequest(
+                q=q[:200],
+                subject=request.args.get("subject", "").strip() or None,
+                grade_band=request.args.get("grade_band", "").strip() or None,
+                standard_set=request.args.get("standard_set", "").strip() or None,
+                limit=50,
+            ),
+        )
+    except ServiceError as err:
+        return jsonify({"results": [], "error": err.user_message}), err.http_status
     fields = ("id", "code", "description", "subject", "grade_band", "strand", "standard_set")
     return jsonify(
         {

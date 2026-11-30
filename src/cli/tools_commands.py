@@ -60,12 +60,16 @@ def handle_readability(config, args):
 def handle_search_bank(config, args):
     engine, session = get_db_session(config)
     try:
-        result = bank_services.search_question_bank(
-            cli_context(config, session),
-            bank_services.QuestionBankSearchRequest(
-                q=args.search or "", type=args.q_type or None, limit=max(1, min(args.limit, 500))
-            ),
-        )
+        try:
+            result = bank_services.search_question_bank(
+                cli_context(config, session),
+                bank_services.QuestionBankSearchRequest(
+                    q=args.search or "", type=args.q_type or None, limit=max(1, min(args.limit, 500))
+                ),
+            )
+        except ServiceError as err:
+            print(f"[FAIL] {err.user_message}")
+            return
         if not result.items:
             print("No saved questions found.")
             return
@@ -105,7 +109,7 @@ def handle_api_token(config, args):
                     used = t.last_used_at.strftime("%Y-%m-%d") if t.last_used_at else "never"
                     print(f"{t.id:>4}  {t.token_prefix}...  {t.scope:<5}  {state:<7}  last used {used}  {t.name}")
             else:
-                if not args.token_id:
+                if args.token_id is None:
                     print("[FAIL] --id is required to revoke a token.")
                     return
                 t = token_services.revoke_token(ctx, token_services.RevokeTokenRequest(token_id=args.token_id))

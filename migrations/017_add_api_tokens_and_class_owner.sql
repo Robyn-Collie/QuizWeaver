@@ -23,4 +23,6 @@ CREATE TABLE IF NOT EXISTS api_tokens (
 
 CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens(user_id);
 
-ALTER TABLE classes ADD COLUMN owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
+-- No ON DELETE SET NULL: NULL means shared, so removing a teacher must never
+-- turn their classes into shared ones. A dangling owner_id fails closed.
+ALTER TABLE classes ADD COLUMN owner_id INTEGER REFERENCES users(id);

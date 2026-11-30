@@ -567,3 +567,37 @@ class TestServiceLayerSecurity:
         session = get_session(secure_app_with_user.config["DB_ENGINE"])
         assert session.get(ApiToken, created.details.id).revoked_at is None
         session.close()
+
+
+class TestReviewFixSecurity:
+    def test_lesson_delete_checks_the_lesson_belongs_to_the_class(self, csrf_client, secure_app_with_user):
+        from src.database import Class, LessonLog
+
+        session = get_session(secure_app_with_user.config["DB_ENGINE"])
+        mine = Class(name="Mine", standards="[]", config="{}", owner_id=1)
+        other = Class(name="Theirs", standards="[]", config="{}", owner_id=None)
+        session.add_all([mine, other])
+        session.commit()
+        lesson = LessonLog(class_id=other.id, content="Lesson in another class", topics="[]")
+        session.add(lesson)
+        session.commit()
+        ids = (mine.id, lesson.id)
+        session.close()
+
+        resp = csrf_client.post(f"/classes/{ids[0]}/lessons/{ids[1]}/delete")
+        assert resp.status_code == 404
+        session = get_session(secure_app_with_user.config["DB_ENGINE"])
+        assert session.get(LessonLog, ids[1]) is not None
+        session.close()
+
+    def test_web_student_gift_export_is_400_not_full_answers(self, csrf_client, secure_app_with_user):
+        from src.database import Quiz
+
+        session = get_session(secure_app_with_user.config["DB_ENGINE"])
+        quiz = Quiz(title="Q", status="generated", style_profile="{}")
+        session.add(quiz)
+        session.commit()
+        quiz_id = quiz.id
+        session.close()
+        assert csrf_client.get(f"/quizzes/{quiz_id}/export/gift?student=1").status_code == 400
+        assert csrf_client.get(f"/quizzes/{quiz_id}/export/gift").status_code == 200

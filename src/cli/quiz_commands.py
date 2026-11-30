@@ -82,7 +82,7 @@ def handle_list_quizzes(config, args):
             result = quiz_services.list_quizzes(
                 ctx,
                 quiz_services.ListQuizzesRequest(
-                    class_id=int(class_filter) if class_filter else None, page=page, per_page=100
+                    class_id=int(class_filter) if class_filter is not None else None, page=page, per_page=100
                 ),
             )
             quizzes.extend(result.items)
@@ -130,8 +130,11 @@ def handle_view_quiz(config, args):
             quiz = quiz_services.get_quiz(
                 cli_context(config, session), quiz_services.GetQuizRequest(quiz_id=args.quiz_id)
             )
-        except ServiceError:
-            print(f"Error: Quiz with ID {args.quiz_id} not found.")
+        except ServiceError as err:
+            if err.code == "not_found":
+                print(f"Error: Quiz with ID {args.quiz_id} not found.")
+            else:
+                print(f"[FAIL] {err.user_message}")
             return
 
         print(f"\n{quiz.title or 'Untitled Quiz'}")

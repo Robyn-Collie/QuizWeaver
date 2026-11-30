@@ -23,6 +23,7 @@ from src.services.schema import meta
 
 TOKEN_PREFIX = "qw_"
 SCOPES = {"read": frozenset({"read"}), "write": frozenset({"read", "write"})}
+LAST_USED_RESOLUTION = _dt.timedelta(minutes=1)
 
 
 def hash_token(token: str) -> str:
@@ -94,8 +95,8 @@ def _require_teacher(ctx: RequestContext) -> int:
 def create_token(ctx: RequestContext, req: CreateTokenRequest) -> CreatedToken:
     """Create a personal access token for the caller."""
     teacher_id = _require_teacher(ctx)
-    if ctx.source == "api":
-        # A leaked token must not be able to mint more tokens.
+    if ctx.source not in ("web", "cli"):
+        # A leaked token (API) or an agent (MCP) must not be able to mint more tokens.
         raise ServiceError("forbidden", "Create tokens in Settings > API tokens or with the api-token command.")
     name = (req.name or "").strip()
     if not name:
@@ -183,6 +184,9 @@ def authenticate(session, token: str | None) -> TokenIdentity | None:
     user = session.get(User, row.user_id)
     if user is None:
         return None
-    row.last_used_at = _dt.datetime.utcnow()
-    session.commit()
+    now = _dt.datetime.utcnow()
+    if row.last_used_at is None or now - row.last_used_at > LAST_USED_RESOLUTION:
+        # At most one write per token per minute, so read-only calls rarely write to SQLite.
+        row.last_used_at = now
+        session.commit()
     return TokenIdentity(user_id=user.id, username=user.username, scopes=SCOPES[row.scope], token_id=row.id)

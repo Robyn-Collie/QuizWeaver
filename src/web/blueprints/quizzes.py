@@ -153,10 +153,18 @@ def class_quizzes(class_id):
         class_obj = access.require_class(ctx, class_id)
     except ServiceError:
         abort(404)
-    result = quiz_services.list_quizzes(ctx, quiz_services.ListQuizzesRequest(class_id=class_id, per_page=100))
+    quizzes, page = [], 1
+    while True:  # every quiz for the class, as before (no pagination on this page)
+        result = quiz_services.list_quizzes(
+            ctx, quiz_services.ListQuizzesRequest(class_id=class_id, page=page, per_page=100)
+        )
+        quizzes.extend(result.items)
+        if page >= result.total_pages:
+            break
+        page += 1
     return render_template(
         "quizzes/list.html",
-        quizzes=result.items,
+        quizzes=quizzes,
         class_obj=class_obj,
     )
 
@@ -181,8 +189,8 @@ def quiz_export(quiz_id, format_name):
                 quiz_id=quiz_id, format=format_name, student_mode=request.args.get("student") == "1"
             ),
         )
-    except ServiceError:
-        abort(404)
+    except ServiceError as err:
+        abort(404 if err.code == "not_found" else err.http_status, description=err.user_message)
     return send_file(
         BytesIO(result.content),
         as_attachment=True,

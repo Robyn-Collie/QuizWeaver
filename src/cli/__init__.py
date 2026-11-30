@@ -63,8 +63,8 @@ def confirm_paid_route(config, provider=None):
     print("   Continue with real API? (yes/no): ", end="")
     try:
         answer = input().strip().lower()
-    except (EOFError, KeyboardInterrupt):
-        answer = ""
+    except EOFError:
+        answer = ""  # no terminal: never spend money; Ctrl-C still cancels the command
     if answer == "yes":
         return config, provider
     print("\n   Switching to mock provider for cost-free development.")

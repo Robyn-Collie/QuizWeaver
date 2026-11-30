@@ -30,6 +30,8 @@ logger = logging.getLogger(__name__)
 
 EXPORT_FORMATS = ("csv", "docx", "gift", "pdf", "qti", "quizizz")
 ExportFormat = Literal["csv", "docx", "gift", "pdf", "qti", "quizizz"]
+# Formats that can leave the answers out (student_mode).
+STUDENT_FORMATS = ("csv", "docx", "pdf")
 
 GENERATION_FAILED = "Quiz generation failed. Check your provider settings and try again."
 
@@ -130,7 +132,8 @@ class GenerateQuizRequest:
     )
     cognitive_framework: Literal["blooms", "dok"] | None = None
     cognitive_distribution: dict[str, Any] | None = field(
-        default=None, metadata=meta("Level number -> question count; must add up to num_questions")
+        default=None,
+        metadata=meta("Level number -> question count; must add up to num_questions", max_items=10),
     )
     difficulty: int = field(default=3, metadata=meta("1 (easiest) to 5", minimum=1, maximum=5))
     provider: str | None = field(
@@ -153,7 +156,9 @@ class ExportQuizRequest:
 
     quiz_id: int
     format: ExportFormat = "csv"
-    student_mode: bool = field(default=False, metadata=meta("Leave answers and cognitive levels out"))
+    student_mode: bool = field(
+        default=False, metadata=meta("Leave answers and cognitive levels out (csv, docx and pdf only)")
+    )
 
 
 @dataclass
@@ -243,7 +248,7 @@ def list_quizzes(ctx: RequestContext, req: ListQuizzesRequest) -> QuizList:
         query = query.filter(Quiz.title.ilike(f"%{req.q.strip()}%"))
     if req.status:
         query = query.filter(Quiz.status == req.status)
-    if req.class_id:
+    if req.class_id is not None:
         query = query.filter(Quiz.class_id == req.class_id)
 
     per_page = max(1, min(req.per_page, 100))
@@ -328,6 +333,11 @@ def export_quiz(ctx: RequestContext, req: ExportQuizRequest) -> ExportResult:
     """Export a quiz as CSV, Word, GIFT, PDF, QTI (Canvas) or Quizizz CSV."""
     if req.format not in EXPORT_FORMATS:
         raise invalid(f"Unknown export format '{req.format}'. Use one of: {', '.join(EXPORT_FORMATS)}.")
+    if req.student_mode and req.format not in STUDENT_FORMATS:
+        raise invalid(
+            f"A student copy without answers is available as {', '.join(STUDENT_FORMATS)}; "
+            f"{req.format} files always include the answer key."
+        )
     quiz = require_quiz(ctx, req.quiz_id)
     questions = _questions(ctx, quiz.id)
     style_profile = _style_profile(quiz)

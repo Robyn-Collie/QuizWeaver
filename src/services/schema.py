@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as _dt
+import math
 import types
 import typing
 from typing import Any, Literal, Union
@@ -162,9 +163,9 @@ def _coerce(value, tp, path: str):
             return value
         raise invalid(f"'{path}' must be a whole number.")
     if tp is float:
-        if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
             return float(value)
-        raise invalid(f"'{path}' must be a number.")
+        raise invalid(f"'{path}' must be a finite number.")
     if tp is str:
         if isinstance(value, str):
             return value
@@ -245,4 +246,8 @@ def to_jsonable(obj):
         return obj.isoformat()
     if isinstance(obj, _dt.date):
         return obj.isoformat()
+    if isinstance(obj, (bytes, bytearray)):
+        import base64
+
+        return base64.b64encode(bytes(obj)).decode("ascii")
     return obj

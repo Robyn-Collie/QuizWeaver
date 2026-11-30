@@ -126,9 +126,10 @@ def _build_request(ep, path_args: dict):
                 raise invalid(f"Unknown query parameter: {key}.")
             data[key] = _query_value(request.args[key], hints[key], key)
     else:
-        if request.content_length and not request.is_json:
+        raw = request.get_data(cache=True)  # also covers chunked bodies with no Content-Length
+        if raw and not request.is_json:
             raise invalid("Send a JSON body with Content-Type: application/json.")
-        data = request.get_json(silent=True) if request.content_length else {}
+        data = request.get_json(silent=True) if raw else {}
         if not isinstance(data, dict):
             raise invalid("The request body must be a JSON object.")
         for name in path_args:
@@ -178,4 +179,4 @@ def _http_error(exc: HTTPException):
 @api_v1_bp.errorhandler(Exception)
 def _unexpected(exc: Exception):
     logger.exception("Unhandled error in %s", request.path)
-    return _error("generation_failed", "Something went wrong. The details are in the server log.", 500)
+    return _error("internal_error", "Something went wrong. The details are in the server log.", 500)

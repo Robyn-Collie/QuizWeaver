@@ -463,10 +463,10 @@
             "required": false,
             "schema": {
               "type": "boolean",
-              "description": "Leave answers and cognitive levels out",
+              "description": "Leave answers and cognitive levels out (csv, docx and pdf only)",
               "default": false
             },
-            "description": "Leave answers and cognitive levels out"
+            "description": "Leave answers and cognitive levels out (csv, docx and pdf only)"
           }
         ],
         "responses": {
@@ -1238,6 +1238,7 @@
               "budget_exceeded",
               "forbidden",
               "generation_failed",
+              "internal_error",
               "invalid_request",
               "not_found",
               "provider_error",
@@ -1341,7 +1342,8 @@
           "cognitive_distribution": {
             "anyOf": [
               {
-                "type": "object"
+                "type": "object",
+                "maxItems": 10
               },
               {
                 "type": "null"

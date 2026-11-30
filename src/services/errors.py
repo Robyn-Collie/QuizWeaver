@@ -13,6 +13,7 @@ ERROR_STATUS = {
     "not_found": 404,
     "budget_exceeded": 429,
     "generation_failed": 500,
+    "internal_error": 500,
     "provider_error": 502,
 }
 
