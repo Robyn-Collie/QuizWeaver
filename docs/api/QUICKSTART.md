@@ -66,7 +66,13 @@ qw = QuizWeaverClient("http://127.0.0.1:5000", token=os.environ["QUIZWEAVER_TOKE
 print("Signed in as", qw.me()["username"])
 
 period = qw.create_class("Period 3", grade_level="8th Grade", subject="Science")
-quiz = qw.generate_quiz(period["id"], num_questions=5, topics="photosynthesis, cell respiration")
+quiz = qw.generate_quiz(
+    period["id"],
+    num_questions=5,
+    topics="photosynthesis, cell respiration",
+    cognitive_framework="blooms",
+    cognitive_distribution={"1": 2, "2": 2, "3": 1},  # Bloom's level -> number of questions
+)
 
 print(f"Quiz {quiz['id']}: {quiz['title']} ({quiz['status']})")
 for number, question in enumerate(quiz["questions"], start=1):
@@ -87,7 +93,8 @@ Run it:
 .venv\Scripts\python first_quiz.py
 ```
 
-You should see your username, a quiz with Mock questions, a Bloom's count and a saved Word file.
+You should see your username, a quiz with Mock questions (Mock's canned questions do not follow
+the requested count exactly; a real model does), a Bloom's count and a saved Word file.
 Open <http://127.0.0.1:5000/quizzes> to review and edit the quiz in the web UI: the API and the UI
 share one database.
 
