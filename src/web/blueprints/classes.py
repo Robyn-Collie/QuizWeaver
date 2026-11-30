@@ -13,11 +13,11 @@ from flask import (
     url_for,
 )
 
-from src.classroom import create_class, delete_class, get_class, list_classes, update_class
+from src.classroom import delete_class, get_class, list_classes, update_class
 from src.database import Quiz
 from src.lesson_tracker import delete_lesson, get_assumed_knowledge, list_lessons, log_lesson
 from src.privacy_terms import get_roster, set_roster
-from src.web.blueprints.helpers import _get_session, login_required
+from src.web.blueprints.helpers import _get_session, login_required, service_context
 
 classes_bp = Blueprint("classes", __name__)
 
@@ -25,9 +25,12 @@ classes_bp = Blueprint("classes", __name__)
 @classes_bp.route("/classes")
 @login_required
 def classes_list():
-    """List all classes with lesson and quiz counts."""
+    """List the teacher's classes (their own and shared ones) with lesson and quiz counts."""
+    from src.services.access import accessible_class_ids
+
     session = _get_session()
-    classes = list_classes(session)
+    visible = set(accessible_class_ids(service_context()))
+    classes = [c for c in list_classes(session) if c["id"] in visible]
     return render_template("classes/list.html", classes=classes)
 
 
@@ -43,15 +46,15 @@ def class_create():
                 error="Class name is required.",
             ), 400
 
-        session = _get_session()
-        grade_level = request.form.get("grade_level", "").strip() or None
-        subject = request.form.get("subject", "").strip() or None
+        from src.services import classes as class_services
 
-        new_cls = create_class(
-            session,
-            name=name,
-            grade_level=grade_level,
-            subject=subject,
+        new_cls = class_services.create_class(
+            service_context(),
+            class_services.CreateClassRequest(
+                name=name,
+                grade_level=request.form.get("grade_level", "").strip() or None,
+                subject=request.form.get("subject", "").strip() or None,
+            ),
         )
         flash(f"Class '{new_cls.name}' created successfully.", "success")
         return redirect(url_for("classes.classes_list"), code=303)

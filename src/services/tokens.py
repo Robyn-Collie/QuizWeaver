@@ -137,6 +137,30 @@ def revoke_token(ctx: RequestContext, req: RevokeTokenRequest) -> TokenOut:
 
 
 @dataclass
+class Me:
+    """The account the caller is acting as."""
+
+    user_id: int | None
+    username: str | None
+    display_name: str | None
+    scopes: list[str]
+    source: str
+
+
+@service(READS, result=Me)
+def whoami(ctx: RequestContext) -> Me:
+    """Show which teacher and scopes this request has."""
+    user = ctx.session.get(User, ctx.teacher_id) if ctx.teacher_id is not None else None
+    return Me(
+        user_id=user.id if user else None,
+        username=user.username if user else None,
+        display_name=user.display_name if user else None,
+        scopes=sorted(ctx.scopes),
+        source=ctx.source,
+    )
+
+
+@dataclass
 class TokenIdentity:
     """Who a valid token belongs to."""
 

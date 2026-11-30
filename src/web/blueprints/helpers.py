@@ -37,6 +37,33 @@ def service_context():
     )
 
 
+def enforce_view_arg_ownership():
+    """``before_request`` hook: 404 any page whose ``class_id`` or ``quiz_id`` the teacher may not use.
+
+    Covers every web blueprint in one place (ADR 0003: a teacher may only act on
+    their own class sections). The REST API checks ownership in the services
+    with the token's teacher, so its blueprint is skipped here.
+    """
+    if not flask_session.get("logged_in") or (request.blueprint or "") == "api_v1":
+        return None  # login_required handles signed-out visitors
+    args = request.view_args or {}
+    if "class_id" not in args and "quiz_id" not in args:
+        return None
+    from src.services import ServiceError, access
+
+    ctx = service_context()
+    try:
+        if "class_id" in args:
+            access.require_class(ctx, args["class_id"])
+        if "quiz_id" in args:
+            access.require_quiz(ctx, args["quiz_id"])
+    except ServiceError:
+        from flask import abort
+
+        abort(404)
+    return None
+
+
 def flash_generation_error(task_label, exception):
     """Log the full exception and flash a safe, generic error message.
 
