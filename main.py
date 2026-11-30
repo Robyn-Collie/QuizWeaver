@@ -592,6 +592,7 @@ def main():
     # --- Register CLI module commands ---
     from src.cli.analytics_commands import register_analytics_commands
     from src.cli.class_commands import register_class_commands
+    from src.cli.eval_commands import register_eval_commands
     from src.cli.lesson_plan_commands import register_lesson_plan_commands
     from src.cli.privacy_commands import register_privacy_commands
     from src.cli.provider_commands import register_provider_commands
@@ -617,6 +618,7 @@ def main():
     register_variant_commands(subparsers)
     register_topic_commands(subparsers)
     register_privacy_commands(subparsers)
+    register_eval_commands(subparsers)
 
     args = parser.parse_args()
 
@@ -720,6 +722,12 @@ def main():
             "privacy-check": privacy_commands.handle_privacy_check,
         }[args.command]
         handler(config, args)
+    elif args.command == "eval":
+        from src.cli.eval_commands import handle_eval
+
+        exit_code = handle_eval(config, args)
+        if exit_code:
+            raise SystemExit(exit_code)
     elif args.command == "browse-standards":
         from src.cli.standards_commands import handle_browse_standards
 

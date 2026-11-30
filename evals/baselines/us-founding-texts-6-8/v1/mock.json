@@ -1,0 +1,26 @@
+{
+  "set": "us-founding-texts-6-8",
+  "version": 1,
+  "set_hash": "a0cecb900e8c0e13",
+  "route": "mock",
+  "model": "mock",
+  "prompt_version": "7f49db0be9f8",
+  "created": "2026-11-30",
+  "source_result": "evals/results/us-founding-texts-6-8/v1/mock/2026-11-30_7f49db0b.json",
+  "tolerance": 0.05,
+  "tolerance_rule": "The gate fails if any metric falls more than `tolerance` below its baseline value.",
+  "metrics": {
+    "parse_ok": 1.0,
+    "schema_valid_rate": 0.4328,
+    "answer_key_valid_rate": 0.4328,
+    "count_match": 0.0,
+    "type_compliance_rate": 0.1699,
+    "duplicate_free_rate": 0.7772,
+    "reading_level_ok": 0.0,
+    "standard_coverage": 0.0,
+    "cognitive_tag_rate": 1.0,
+    "cognitive_distribution_match": 0.6339,
+    "grounding_rate": 0.0,
+    "deterministic_pass": 0.0
+  }
+}

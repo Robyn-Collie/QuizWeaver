@@ -1,0 +1,1867 @@
+{
+  "schema": 1,
+  "set": {
+    "name": "us-founding-texts-6-8",
+    "version": 1,
+    "hash": "a0cecb900e8c0e13",
+    "cases_total": 9,
+    "cases_run": 9
+  },
+  "route": {
+    "name": "mock",
+    "model": "mock",
+    "policy": "local",
+    "api_base": null,
+    "settings": {},
+    "timeout_seconds": null,
+    "num_retries": null
+  },
+  "task": "evaluation",
+  "prompt_version": {
+    "hash": "7f49db0be9f8",
+    "files": {
+      "critic_prompt.txt": "555dbec9557a",
+      "generator_prompt.txt": "b13c634952ce"
+    }
+  },
+  "critic_stage": false,
+  "code_commit": "3d79316",
+  "started_at": "2026-11-30T19:11:02+00:00",
+  "finished_at": "2026-11-30T19:11:02+00:00",
+  "runtime_seconds": 0.1,
+  "aborted": null,
+  "metrics": {
+    "parse_ok": 1.0,
+    "schema_valid_rate": 0.4328,
+    "answer_key_valid_rate": 0.4328,
+    "count_match": 0.0,
+    "type_compliance_rate": 0.1699,
+    "duplicate_free_rate": 0.7772,
+    "reading_level_ok": 0.0,
+    "standard_coverage": 0.0,
+    "cognitive_tag_rate": 1.0,
+    "cognitive_distribution_match": 0.6339,
+    "grounding_rate": 0.0,
+    "deterministic_pass": 0.0
+  },
+  "cases": [
+    {
+      "id": "constitution-preamble",
+      "metrics": {
+        "parse_ok": 1.0,
+        "schema_valid_rate": 0.3333,
+        "answer_key_valid_rate": 0.3333,
+        "count_match": 0.0,
+        "type_compliance_rate": 0.1667,
+        "duplicate_free_rate": 0.8333,
+        "reading_level_ok": 0.0,
+        "standard_coverage": 0.0,
+        "cognitive_tag_rate": 1.0,
+        "cognitive_distribution_match": 0.6667,
+        "grounding_rate": 0.0,
+        "deterministic_pass": 0.0
+      },
+      "deterministic_pass": false,
+      "failed_checks": [
+        "schema_valid_rate",
+        "answer_key_valid_rate",
+        "count_match",
+        "type_compliance_rate",
+        "duplicate_free_rate"
+      ],
+      "details": {
+        "question_count": 6,
+        "types": [
+          "multiple_choice",
+          "multiple_answer",
+          "short_answer",
+          "ordering",
+          "true_false",
+          "multiple_choice"
+        ],
+        "issues": [
+          "Q0: Unrecognised type 'multiple_choice'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']",
+          "Q1: Unrecognised type 'multiple_answer'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']",
+          "Q4: Unrecognised type 'true_false'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']",
+          "Q5: Unrecognised type 'multiple_choice'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']"
+        ],
+        "duplicate_pairs": [
+          [
+            0,
+            5
+          ]
+        ],
+        "reading_grade": 10.8,
+        "standards_covered": {
+          "CCSS.ELA-LITERACY.RI.6.1": false,
+          "CCSS.ELA-LITERACY.L.8.4": false
+        },
+        "cognitive_levels": {
+          "1": 2,
+          "2": 2,
+          "3": 1,
+          "4": 1
+        }
+      },
+      "error": null,
+      "usage": {
+        "calls": 0,
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      "seconds": 0.01,
+      "privacy_redactions": {
+        "guarded_calls": 1,
+        "total": 0,
+        "by_category": {},
+        "placeholders": [],
+        "unscanned_parts": 0
+      },
+      "questions": [
+        {
+          "type": "multiple_choice",
+          "title": "Question 1",
+          "text": "Which of the following best describes photosynthesis?",
+          "points": 5,
+          "options": [
+            "Option A about photosynthesis",
+            "Option B about photosynthesis",
+            "Option C about photosynthesis",
+            "Option D about photosynthesis"
+          ],
+          "correct_index": 3,
+          "image_ref": "image_1.png",
+          "cognitive_level": "Recall",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 1,
+          "image_description": "Diagram illustrating photosynthesis in a biological context",
+          "image_search_terms": [
+            "photosynthesis",
+            "diagram",
+            "biology"
+          ],
+          "image_reveals_answer": true
+        },
+        {
+          "type": "multiple_answer",
+          "question_type": "multiple_answer",
+          "title": "Question 2",
+          "text": "Select ALL that apply. Which of the following are true about photosynthesis?",
+          "points": 5,
+          "options": [
+            "Photosynthesis involves energy conversion",
+            "Photosynthesis occurs only in animals",
+            "Photosynthesis is a biological process",
+            "Photosynthesis requires no enzymes"
+          ],
+          "correct_indices": [
+            0,
+            3
+          ],
+          "image_ref": null,
+          "cognitive_level": "Skill/Concept",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 2
+        },
+        {
+          "type": "short_answer",
+          "question_type": "short_answer",
+          "title": "Question 3",
+          "text": "What is the primary function of photosynthesis in living organisms?",
+          "points": 5,
+          "expected_answer": "photosynthesis",
+          "acceptable_answers": [
+            "photosynthesis",
+            "the process of photosynthesis",
+            "photosynthesis in cells"
+          ],
+          "rubric_hint": "Student should mention the role of photosynthesis in biological systems.",
+          "image_ref": null,
+          "cognitive_level": "Strategic Thinking",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 3
+        },
+        {
+          "type": "ordering",
+          "question_type": "ordering",
+          "title": "Question 4",
+          "text": "Arrange the steps of the photosynthesis experiment in the correct order.",
+          "points": 5,
+          "items": [
+            "First, identify the photosynthesis components",
+            "Next, observe the photosynthesis process beginning",
+            "Then, measure the photosynthesis output",
+            "Finally, record the photosynthesis results"
+          ],
+          "correct_order": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "instructions": "Arrange the following steps in the correct order.",
+          "image_ref": null,
+          "cognitive_level": "Extended Thinking",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 4
+        },
+        {
+          "type": "true_false",
+          "title": "Question 5",
+          "text": "Photosynthesis is a fundamental concept in science.",
+          "points": 5,
+          "options": [
+            "True",
+            "False"
+          ],
+          "correct_index": 0,
+          "image_ref": null,
+          "cognitive_level": "Recall",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 1
+        },
+        {
+          "type": "multiple_choice",
+          "title": "Question 6",
+          "text": "Which of the following best describes photosynthesis?",
+          "points": 5,
+          "options": [
+            "Option A about photosynthesis",
+            "Option B about photosynthesis",
+            "Option C about photosynthesis",
+            "Option D about photosynthesis"
+          ],
+          "correct_index": 1,
+          "image_ref": null,
+          "cognitive_level": "Skill/Concept",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 2
+        }
+      ]
+    },
+    {
+      "id": "constitution-three-branches",
+      "metrics": {
+        "parse_ok": 1.0,
+        "schema_valid_rate": 0.3333,
+        "answer_key_valid_rate": 0.3333,
+        "count_match": 0.0,
+        "type_compliance_rate": 0.0,
+        "duplicate_free_rate": 0.8333,
+        "reading_level_ok": 0.0,
+        "standard_coverage": 0.0,
+        "cognitive_tag_rate": 1.0,
+        "cognitive_distribution_match": 0.6667,
+        "grounding_rate": 0.0,
+        "deterministic_pass": 0.0
+      },
+      "deterministic_pass": false,
+      "failed_checks": [
+        "schema_valid_rate",
+        "answer_key_valid_rate",
+        "count_match",
+        "type_compliance_rate",
+        "duplicate_free_rate"
+      ],
+      "details": {
+        "question_count": 6,
+        "types": [
+          "cloze",
+          "fill_in",
+          "ordering",
+          "true_false",
+          "multiple_choice",
+          "fill_in"
+        ],
+        "issues": [
+          "Q1: Unrecognised type 'fill_in'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']",
+          "Q3: Unrecognised type 'true_false'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']",
+          "Q4: Unrecognised type 'multiple_choice'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']",
+          "Q5: Unrecognised type 'fill_in'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']"
+        ],
+        "duplicate_pairs": [
+          [
+            1,
+            5
+          ]
+        ],
+        "reading_grade": 11.2,
+        "standards_covered": {
+          "CCSS.ELA-LITERACY.RI.8.5": false,
+          "CCSS.ELA-LITERACY.RI.7.1": false
+        },
+        "cognitive_levels": {
+          "1": 2,
+          "2": 2,
+          "3": 1,
+          "4": 1
+        }
+      },
+      "error": null,
+      "usage": {
+        "calls": 0,
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      "seconds": 0.0,
+      "privacy_redactions": {
+        "guarded_calls": 1,
+        "total": 0,
+        "by_category": {},
+        "placeholders": [],
+        "unscanned_parts": 0
+      },
+      "questions": [
+        {
+          "type": "cloze",
+          "title": "Question 1",
+          "text": "The {{1}} is a fundamental process in biology. During {{2}}, organisms convert {{3}} into usable energy.",
+          "blanks": [
+            {
+              "id": 1,
+              "answer": "photosynthesis",
+              "alternatives": [
+                "photosynthesis process"
+              ]
+            },
+            {
+              "id": 2,
+              "answer": "photosynthesis",
+              "alternatives": []
+            },
+            {
+              "id": 3,
+              "answer": "photosynthesis",
+              "alternatives": [
+                "raw photosynthesis"
+              ]
+            }
+          ],
+          "points": 3,
+          "image_ref": null,
+          "cognitive_level": "Recall",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 1,
+          "image_description": "Diagram illustrating photosynthesis in a biological context",
+          "image_search_terms": [
+            "photosynthesis",
+            "diagram",
+            "biology"
+          ],
+          "image_reveals_answer": false
+        },
+        {
+          "type": "fill_in",
+          "question_type": "fill_in",
+          "title": "Question 2",
+          "text": "The process of ___ converts light energy into chemical energy in plants.",
+          "points": 5,
+          "correct_answer": "photosynthesis",
+          "word_bank": [
+            "osmosis",
+            "fermentation",
+            "diffusion",
+            "photosynthesis"
+          ],
+          "image_ref": null,
+          "cognitive_level": "Skill/Concept",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 2
+        },
+        {
+          "type": "ordering",
+          "question_type": "ordering",
+          "title": "Question 3",
+          "text": "Arrange the steps of the photosynthesis experiment in the correct order.",
+          "points": 5,
+          "items": [
+            "First, identify the photosynthesis components",
+            "Next, observe the photosynthesis process beginning",
+            "Then, measure the photosynthesis output",
+            "Finally, record the photosynthesis results"
+          ],
+          "correct_order": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "instructions": "Arrange the following steps in the correct order.",
+          "image_ref": null,
+          "cognitive_level": "Strategic Thinking",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 3
+        },
+        {
+          "type": "true_false",
+          "title": "Question 4",
+          "text": "Photosynthesis is a fundamental concept in science.",
+          "points": 5,
+          "options": [
+            "True",
+            "False"
+          ],
+          "correct_index": 1,
+          "image_ref": null,
+          "cognitive_level": "Extended Thinking",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 4
+        },
+        {
+          "type": "multiple_choice",
+          "title": "Question 5",
+          "text": "Which of the following best describes photosynthesis?",
+          "points": 5,
+          "options": [
+            "Option A about photosynthesis",
+            "Option B about photosynthesis",
+            "Option C about photosynthesis",
+            "Option D about photosynthesis"
+          ],
+          "correct_index": 0,
+          "image_ref": null,
+          "cognitive_level": "Recall",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 1
+        },
+        {
+          "type": "fill_in",
+          "question_type": "fill_in",
+          "title": "Question 6",
+          "text": "The process of ___ converts light energy into chemical energy in plants.",
+          "points": 5,
+          "correct_answer": "photosynthesis",
+          "word_bank": [
+            "osmosis",
+            "fermentation",
+            "photosynthesis",
+            "diffusion"
+          ],
+          "image_ref": null,
+          "cognitive_level": "Skill/Concept",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 2
+        }
+      ]
+    },
+    {
+      "id": "declaration-opening",
+      "metrics": {
+        "parse_ok": 1.0,
+        "schema_valid_rate": 0.3333,
+        "answer_key_valid_rate": 0.3333,
+        "count_match": 0.0,
+        "type_compliance_rate": 0.0,
+        "duplicate_free_rate": 0.8333,
+        "reading_level_ok": 0.0,
+        "standard_coverage": 0.0,
+        "cognitive_tag_rate": 1.0,
+        "cognitive_distribution_match": 0.6667,
+        "grounding_rate": 0.0,
+        "deterministic_pass": 0.0
+      },
+      "deterministic_pass": false,
+      "failed_checks": [
+        "schema_valid_rate",
+        "answer_key_valid_rate",
+        "count_match",
+        "type_compliance_rate",
+        "duplicate_free_rate"
+      ],
+      "details": {
+        "question_count": 6,
+        "types": [
+          "true_false",
+          "cloze",
+          "multiple_answer",
+          "stimulus",
+          "fill_in",
+          "true_false"
+        ],
+        "issues": [
+          "Q0: Unrecognised type 'true_false'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']",
+          "Q2: Unrecognised type 'multiple_answer'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']",
+          "Q4: Unrecognised type 'fill_in'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']",
+          "Q5: Unrecognised type 'true_false'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']"
+        ],
+        "duplicate_pairs": [
+          [
+            0,
+            5
+          ]
+        ],
+        "reading_grade": 10.8,
+        "standards_covered": {
+          "CCSS.ELA-LITERACY.RI.8.1": false,
+          "CCSS.ELA-LITERACY.L.8.4": false
+        },
+        "cognitive_levels": {
+          "1": 2,
+          "2": 2,
+          "3": 1,
+          "4": 1
+        }
+      },
+      "error": null,
+      "usage": {
+        "calls": 0,
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      "seconds": 0.0,
+      "privacy_redactions": {
+        "guarded_calls": 1,
+        "total": 0,
+        "by_category": {},
+        "placeholders": [],
+        "unscanned_parts": 0
+      },
+      "questions": [
+        {
+          "type": "true_false",
+          "title": "Question 1",
+          "text": "Photosynthesis is a fundamental concept in science.",
+          "points": 5,
+          "options": [
+            "True",
+            "False"
+          ],
+          "correct_index": 1,
+          "image_ref": null,
+          "cognitive_level": "Recall",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 1,
+          "image_description": "Diagram illustrating photosynthesis in a biological context",
+          "image_search_terms": [
+            "photosynthesis",
+            "diagram",
+            "biology"
+          ],
+          "image_reveals_answer": false
+        },
+        {
+          "type": "cloze",
+          "title": "Question 2",
+          "text": "The {{1}} is a fundamental process in biology. During {{2}}, organisms convert {{3}} into usable energy.",
+          "blanks": [
+            {
+              "id": 1,
+              "answer": "photosynthesis",
+              "alternatives": [
+                "photosynthesis process"
+              ]
+            },
+            {
+              "id": 2,
+              "answer": "photosynthesis",
+              "alternatives": []
+            },
+            {
+              "id": 3,
+              "answer": "photosynthesis",
+              "alternatives": [
+                "raw photosynthesis"
+              ]
+            }
+          ],
+          "points": 3,
+          "image_ref": null,
+          "cognitive_level": "Skill/Concept",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 2
+        },
+        {
+          "type": "multiple_answer",
+          "question_type": "multiple_answer",
+          "title": "Question 3",
+          "text": "Select ALL that apply. Which of the following are true about photosynthesis?",
+          "points": 5,
+          "options": [
+            "Photosynthesis involves energy conversion",
+            "Photosynthesis occurs only in animals",
+            "Photosynthesis is a biological process",
+            "Photosynthesis requires no enzymes"
+          ],
+          "correct_indices": [
+            2,
+            3
+          ],
+          "image_ref": null,
+          "cognitive_level": "Strategic Thinking",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 3
+        },
+        {
+          "type": "stimulus",
+          "title": "Question 4",
+          "text": "Read the following passage about photosynthesis and answer the questions below.",
+          "stimulus_text": "Photosynthesis is a fundamental biological process that occurs in living organisms. Scientists have studied photosynthesis extensively and discovered that it involves multiple stages. The first stage begins with the absorption of photosynthesis, followed by a series of chemical reactions that produce energy. This energy is then used by the organism for growth, repair, and reproduction. Without photosynthesis, life as we know it would not be possible.",
+          "image_url": null,
+          "sub_questions": [
+            {
+              "type": "mc",
+              "text": "Based on the passage, what is the primary role of photosynthesis?",
+              "options": [
+                "To produce energy for the organism",
+                "To eliminate photosynthesis from the body",
+                "To slow down chemical reactions",
+                "To reduce the need for reproduction"
+              ],
+              "correct_index": 0,
+              "points": 1
+            },
+            {
+              "type": "tf",
+              "text": "According to the passage, photosynthesis involves multiple stages.",
+              "correct_answer": "True",
+              "points": 1
+            },
+            {
+              "type": "short_answer",
+              "text": "Name one purpose that organisms use the energy from photosynthesis for, according to the passage.",
+              "expected_answer": "growth",
+              "acceptable_answers": [
+                "growth",
+                "repair",
+                "reproduction"
+              ],
+              "points": 1
+            }
+          ],
+          "points": 3,
+          "image_ref": null,
+          "cognitive_level": "Extended Thinking",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 4
+        },
+        {
+          "type": "fill_in",
+          "question_type": "fill_in",
+          "title": "Question 5",
+          "text": "The process of ___ converts light energy into chemical energy in plants.",
+          "points": 5,
+          "correct_answer": "photosynthesis",
+          "word_bank": [
+            "diffusion",
+            "osmosis",
+            "fermentation",
+            "photosynthesis"
+          ],
+          "image_ref": null,
+          "cognitive_level": "Recall",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 1
+        },
+        {
+          "type": "true_false",
+          "title": "Question 6",
+          "text": "Photosynthesis is a fundamental concept in science.",
+          "points": 5,
+          "options": [
+            "True",
+            "False"
+          ],
+          "correct_index": 0,
+          "image_ref": null,
+          "cognitive_level": "Skill/Concept",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 2
+        }
+      ]
+    },
+    {
+      "id": "declaration-self-evident-truths",
+      "metrics": {
+        "parse_ok": 1.0,
+        "schema_valid_rate": 0.1667,
+        "answer_key_valid_rate": 0.1667,
+        "count_match": 0.0,
+        "type_compliance_rate": 0.1667,
+        "duplicate_free_rate": 0.6667,
+        "reading_level_ok": 0.0,
+        "standard_coverage": 0.0,
+        "cognitive_tag_rate": 1.0,
+        "cognitive_distribution_match": 0.6667,
+        "grounding_rate": 0.0,
+        "deterministic_pass": 0.0
+      },
+      "deterministic_pass": false,
+      "failed_checks": [
+        "schema_valid_rate",
+        "answer_key_valid_rate",
+        "count_match",
+        "type_compliance_rate",
+        "duplicate_free_rate"
+      ],
+      "details": {
+        "question_count": 6,
+        "types": [
+          "true_false",
+          "short_answer",
+          "multiple_choice",
+          "multiple_choice",
+          "fill_in",
+          "true_false"
+        ],
+        "issues": [
+          "Q0: Unrecognised type 'true_false'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']",
+          "Q2: Unrecognised type 'multiple_choice'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']",
+          "Q3: Unrecognised type 'multiple_choice'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']",
+          "Q4: Unrecognised type 'fill_in'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']",
+          "Q5: Unrecognised type 'true_false'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']"
+        ],
+        "duplicate_pairs": [
+          [
+            2,
+            3
+          ],
+          [
+            0,
+            5
+          ]
+        ],
+        "reading_grade": 11.7,
+        "standards_covered": {
+          "CCSS.ELA-LITERACY.RI.7.1": false,
+          "CCSS.ELA-LITERACY.RI.8.5": false
+        },
+        "cognitive_levels": {
+          "1": 2,
+          "2": 2,
+          "3": 1,
+          "4": 1
+        }
+      },
+      "error": null,
+      "usage": {
+        "calls": 0,
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      "seconds": 0.01,
+      "privacy_redactions": {
+        "guarded_calls": 1,
+        "total": 0,
+        "by_category": {},
+        "placeholders": [],
+        "unscanned_parts": 0
+      },
+      "questions": [
+        {
+          "type": "true_false",
+          "title": "Question 1",
+          "text": "Photosynthesis is a fundamental concept in science.",
+          "points": 5,
+          "options": [
+            "True",
+            "False"
+          ],
+          "correct_index": 1,
+          "image_ref": null,
+          "cognitive_level": "Recall",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 1
+        },
+        {
+          "type": "short_answer",
+          "question_type": "short_answer",
+          "title": "Question 2",
+          "text": "What is the primary function of photosynthesis in living organisms?",
+          "points": 5,
+          "expected_answer": "photosynthesis",
+          "acceptable_answers": [
+            "photosynthesis",
+            "the process of photosynthesis",
+            "photosynthesis in cells"
+          ],
+          "rubric_hint": "Student should mention the role of photosynthesis in biological systems.",
+          "image_ref": null,
+          "cognitive_level": "Skill/Concept",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 2
+        },
+        {
+          "type": "multiple_choice",
+          "title": "Question 3",
+          "text": "Which of the following best describes photosynthesis?",
+          "points": 5,
+          "options": [
+            "Option A about photosynthesis",
+            "Option B about photosynthesis",
+            "Option C about photosynthesis",
+            "Option D about photosynthesis"
+          ],
+          "correct_index": 2,
+          "image_ref": "image_3.png",
+          "cognitive_level": "Strategic Thinking",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 3,
+          "image_description": "Diagram illustrating photosynthesis in a biological context",
+          "image_search_terms": [
+            "photosynthesis",
+            "diagram",
+            "biology"
+          ],
+          "image_reveals_answer": false
+        },
+        {
+          "type": "multiple_choice",
+          "title": "Question 4",
+          "text": "Which of the following best describes photosynthesis?",
+          "points": 5,
+          "options": [
+            "Option A about photosynthesis",
+            "Option B about photosynthesis",
+            "Option C about photosynthesis",
+            "Option D about photosynthesis"
+          ],
+          "correct_index": 3,
+          "image_ref": null,
+          "cognitive_level": "Extended Thinking",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 4
+        },
+        {
+          "type": "fill_in",
+          "question_type": "fill_in",
+          "title": "Question 5",
+          "text": "The process of ___ converts light energy into chemical energy in plants.",
+          "points": 5,
+          "correct_answer": "photosynthesis",
+          "word_bank": [
+            "diffusion",
+            "fermentation",
+            "osmosis",
+            "photosynthesis"
+          ],
+          "image_ref": null,
+          "cognitive_level": "Recall",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 1
+        },
+        {
+          "type": "true_false",
+          "title": "Question 6",
+          "text": "Photosynthesis is a fundamental concept in science.",
+          "points": 5,
+          "options": [
+            "True",
+            "False"
+          ],
+          "correct_index": 0,
+          "image_ref": null,
+          "cognitive_level": "Skill/Concept",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 2
+        }
+      ]
+    },
+    {
+      "id": "first-amendment",
+      "metrics": {
+        "parse_ok": 1.0,
+        "schema_valid_rate": 0.2,
+        "answer_key_valid_rate": 0.2,
+        "count_match": 0.0,
+        "type_compliance_rate": 0.0,
+        "duplicate_free_rate": 0.8,
+        "reading_level_ok": 0.0,
+        "standard_coverage": 0.0,
+        "cognitive_tag_rate": 1.0,
+        "cognitive_distribution_match": 0.6,
+        "grounding_rate": 0.0,
+        "deterministic_pass": 0.0
+      },
+      "deterministic_pass": false,
+      "failed_checks": [
+        "schema_valid_rate",
+        "answer_key_valid_rate",
+        "count_match",
+        "type_compliance_rate",
+        "duplicate_free_rate"
+      ],
+      "details": {
+        "question_count": 5,
+        "types": [
+          "multiple_choice",
+          "fill_in",
+          "ordering",
+          "true_false",
+          "true_false"
+        ],
+        "issues": [
+          "Q0: Unrecognised type 'multiple_choice'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']",
+          "Q1: Unrecognised type 'fill_in'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']",
+          "Q3: Unrecognised type 'true_false'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']",
+          "Q4: Unrecognised type 'true_false'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']"
+        ],
+        "duplicate_pairs": [
+          [
+            3,
+            4
+          ]
+        ],
+        "reading_grade": 11.4,
+        "standards_covered": {
+          "CCSS.ELA-LITERACY.RI.6.1": false,
+          "CCSS.ELA-LITERACY.L.7.4": false
+        },
+        "cognitive_levels": {
+          "1": 2,
+          "2": 1,
+          "3": 1,
+          "4": 1
+        }
+      },
+      "error": null,
+      "usage": {
+        "calls": 0,
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      "seconds": 0.0,
+      "privacy_redactions": {
+        "guarded_calls": 1,
+        "total": 0,
+        "by_category": {},
+        "placeholders": [],
+        "unscanned_parts": 0
+      },
+      "questions": [
+        {
+          "type": "multiple_choice",
+          "title": "Question 1",
+          "text": "Which of the following best describes photosynthesis?",
+          "points": 5,
+          "options": [
+            "Option A about photosynthesis",
+            "Option B about photosynthesis",
+            "Option C about photosynthesis",
+            "Option D about photosynthesis"
+          ],
+          "correct_index": 3,
+          "image_ref": null,
+          "cognitive_level": "Recall",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 1,
+          "image_description": "Diagram illustrating photosynthesis in a biological context",
+          "image_search_terms": [
+            "photosynthesis",
+            "diagram",
+            "biology"
+          ],
+          "image_reveals_answer": false
+        },
+        {
+          "type": "fill_in",
+          "question_type": "fill_in",
+          "title": "Question 2",
+          "text": "The process of ___ converts light energy into chemical energy in plants.",
+          "points": 5,
+          "correct_answer": "photosynthesis",
+          "word_bank": [
+            "osmosis",
+            "diffusion",
+            "photosynthesis",
+            "fermentation"
+          ],
+          "image_ref": null,
+          "cognitive_level": "Skill/Concept",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 2
+        },
+        {
+          "type": "ordering",
+          "question_type": "ordering",
+          "title": "Question 3",
+          "text": "Arrange the steps of the photosynthesis experiment in the correct order.",
+          "points": 5,
+          "items": [
+            "First, identify the photosynthesis components",
+            "Next, observe the photosynthesis process beginning",
+            "Then, measure the photosynthesis output",
+            "Finally, record the photosynthesis results"
+          ],
+          "correct_order": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "instructions": "Arrange the following steps in the correct order.",
+          "image_ref": null,
+          "cognitive_level": "Strategic Thinking",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 3
+        },
+        {
+          "type": "true_false",
+          "title": "Question 4",
+          "text": "Photosynthesis is a fundamental concept in science.",
+          "points": 5,
+          "options": [
+            "True",
+            "False"
+          ],
+          "correct_index": 0,
+          "image_ref": null,
+          "cognitive_level": "Extended Thinking",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 4
+        },
+        {
+          "type": "true_false",
+          "title": "Question 5",
+          "text": "Photosynthesis is a fundamental concept in science.",
+          "points": 5,
+          "options": [
+            "True",
+            "False"
+          ],
+          "correct_index": 1,
+          "image_ref": null,
+          "cognitive_level": "Recall",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 1
+        }
+      ]
+    },
+    {
+      "id": "fourth-amendment",
+      "metrics": {
+        "parse_ok": 1.0,
+        "schema_valid_rate": 0.4286,
+        "answer_key_valid_rate": 0.4286,
+        "count_match": 0.0,
+        "type_compliance_rate": 0.4286,
+        "duplicate_free_rate": 0.4286,
+        "reading_level_ok": 0.0,
+        "standard_coverage": 0.0,
+        "cognitive_tag_rate": 1.0,
+        "cognitive_distribution_match": 0.5714,
+        "grounding_rate": 0.0,
+        "deterministic_pass": 0.0
+      },
+      "deterministic_pass": false,
+      "failed_checks": [
+        "schema_valid_rate",
+        "answer_key_valid_rate",
+        "count_match",
+        "type_compliance_rate",
+        "duplicate_free_rate"
+      ],
+      "details": {
+        "question_count": 7,
+        "types": [
+          "multiple_choice",
+          "short_answer",
+          "short_answer",
+          "short_answer",
+          "fill_in",
+          "fill_in",
+          "multiple_choice"
+        ],
+        "issues": [
+          "Q0: Unrecognised type 'multiple_choice'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']",
+          "Q4: Unrecognised type 'fill_in'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']",
+          "Q5: Unrecognised type 'fill_in'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']",
+          "Q6: Unrecognised type 'multiple_choice'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']"
+        ],
+        "duplicate_pairs": [
+          [
+            1,
+            2
+          ],
+          [
+            1,
+            3
+          ],
+          [
+            4,
+            5
+          ],
+          [
+            0,
+            6
+          ]
+        ],
+        "reading_grade": 11.3,
+        "standards_covered": {
+          "CCSS.ELA-LITERACY.RI.7.1": false,
+          "CCSS.ELA-LITERACY.L.8.4": false
+        },
+        "cognitive_levels": {
+          "1": 2,
+          "2": 2,
+          "3": 2,
+          "4": 1
+        }
+      },
+      "error": null,
+      "usage": {
+        "calls": 0,
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      "seconds": 0.0,
+      "privacy_redactions": {
+        "guarded_calls": 1,
+        "total": 0,
+        "by_category": {},
+        "placeholders": [],
+        "unscanned_parts": 0
+      },
+      "questions": [
+        {
+          "type": "multiple_choice",
+          "title": "Question 1",
+          "text": "Which of the following best describes photosynthesis?",
+          "points": 5,
+          "options": [
+            "Option A about photosynthesis",
+            "Option B about photosynthesis",
+            "Option C about photosynthesis",
+            "Option D about photosynthesis"
+          ],
+          "correct_index": 2,
+          "image_ref": null,
+          "cognitive_level": "Recall",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 1
+        },
+        {
+          "type": "short_answer",
+          "question_type": "short_answer",
+          "title": "Question 2",
+          "text": "What is the primary function of photosynthesis in living organisms?",
+          "points": 5,
+          "expected_answer": "photosynthesis",
+          "acceptable_answers": [
+            "photosynthesis",
+            "the process of photosynthesis",
+            "photosynthesis in cells"
+          ],
+          "rubric_hint": "Student should mention the role of photosynthesis in biological systems.",
+          "image_ref": null,
+          "cognitive_level": "Skill/Concept",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 2
+        },
+        {
+          "type": "short_answer",
+          "question_type": "short_answer",
+          "title": "Question 3",
+          "text": "What is the primary function of photosynthesis in living organisms?",
+          "points": 5,
+          "expected_answer": "photosynthesis",
+          "acceptable_answers": [
+            "photosynthesis",
+            "the process of photosynthesis",
+            "photosynthesis in cells"
+          ],
+          "rubric_hint": "Student should mention the role of photosynthesis in biological systems.",
+          "image_ref": null,
+          "cognitive_level": "Strategic Thinking",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 3
+        },
+        {
+          "type": "short_answer",
+          "question_type": "short_answer",
+          "title": "Question 4",
+          "text": "What is the primary function of photosynthesis in living organisms?",
+          "points": 5,
+          "expected_answer": "photosynthesis",
+          "acceptable_answers": [
+            "photosynthesis",
+            "the process of photosynthesis",
+            "photosynthesis in cells"
+          ],
+          "rubric_hint": "Student should mention the role of photosynthesis in biological systems.",
+          "image_ref": null,
+          "cognitive_level": "Extended Thinking",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 4
+        },
+        {
+          "type": "fill_in",
+          "question_type": "fill_in",
+          "title": "Question 5",
+          "text": "The process of ___ converts light energy into chemical energy in plants.",
+          "points": 5,
+          "correct_answer": "photosynthesis",
+          "word_bank": [
+            "diffusion",
+            "osmosis",
+            "photosynthesis",
+            "fermentation"
+          ],
+          "image_ref": null,
+          "cognitive_level": "Recall",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 1
+        },
+        {
+          "type": "fill_in",
+          "question_type": "fill_in",
+          "title": "Question 6",
+          "text": "The process of ___ converts light energy into chemical energy in plants.",
+          "points": 5,
+          "correct_answer": "photosynthesis",
+          "word_bank": [
+            "photosynthesis",
+            "diffusion",
+            "osmosis",
+            "fermentation"
+          ],
+          "image_ref": null,
+          "cognitive_level": "Skill/Concept",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 2
+        },
+        {
+          "type": "multiple_choice",
+          "title": "Question 7",
+          "text": "Which of the following best describes photosynthesis?",
+          "points": 5,
+          "options": [
+            "Option A about photosynthesis",
+            "Option B about photosynthesis",
+            "Option C about photosynthesis",
+            "Option D about photosynthesis"
+          ],
+          "correct_index": 3,
+          "image_ref": "image_7.png",
+          "cognitive_level": "Strategic Thinking",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 3,
+          "image_description": "Diagram illustrating photosynthesis in a biological context",
+          "image_search_terms": [
+            "photosynthesis",
+            "diagram",
+            "biology"
+          ],
+          "image_reveals_answer": false
+        }
+      ]
+    },
+    {
+      "id": "gettysburg-address",
+      "metrics": {
+        "parse_ok": 1.0,
+        "schema_valid_rate": 0.8,
+        "answer_key_valid_rate": 0.8,
+        "count_match": 0.0,
+        "type_compliance_rate": 0.4,
+        "duplicate_free_rate": 0.8,
+        "reading_level_ok": 0.0,
+        "standard_coverage": 0.0,
+        "cognitive_tag_rate": 1.0,
+        "cognitive_distribution_match": 0.6,
+        "grounding_rate": 0.0,
+        "deterministic_pass": 0.0
+      },
+      "deterministic_pass": false,
+      "failed_checks": [
+        "schema_valid_rate",
+        "answer_key_valid_rate",
+        "count_match",
+        "type_compliance_rate",
+        "duplicate_free_rate"
+      ],
+      "details": {
+        "question_count": 5,
+        "types": [
+          "cloze",
+          "short_answer",
+          "stimulus",
+          "short_answer",
+          "multiple_answer"
+        ],
+        "issues": [
+          "Q4: Unrecognised type 'multiple_answer'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']"
+        ],
+        "duplicate_pairs": [
+          [
+            1,
+            3
+          ]
+        ],
+        "reading_grade": 10.9,
+        "standards_covered": {
+          "CCSS.ELA-LITERACY.RI.8.5": false,
+          "CCSS.ELA-LITERACY.RI.6.1": false
+        },
+        "cognitive_levels": {
+          "1": 2,
+          "2": 1,
+          "3": 1,
+          "4": 1
+        }
+      },
+      "error": null,
+      "usage": {
+        "calls": 0,
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      "seconds": 0.01,
+      "privacy_redactions": {
+        "guarded_calls": 1,
+        "total": 0,
+        "by_category": {},
+        "placeholders": [],
+        "unscanned_parts": 0
+      },
+      "questions": [
+        {
+          "type": "cloze",
+          "title": "Question 1",
+          "text": "The {{1}} is a fundamental process in biology. During {{2}}, organisms convert {{3}} into usable energy.",
+          "blanks": [
+            {
+              "id": 1,
+              "answer": "photosynthesis",
+              "alternatives": [
+                "photosynthesis process"
+              ]
+            },
+            {
+              "id": 2,
+              "answer": "photosynthesis",
+              "alternatives": []
+            },
+            {
+              "id": 3,
+              "answer": "photosynthesis",
+              "alternatives": [
+                "raw photosynthesis"
+              ]
+            }
+          ],
+          "points": 3,
+          "image_ref": null,
+          "cognitive_level": "Recall",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 1,
+          "image_description": "Diagram illustrating photosynthesis in a biological context",
+          "image_search_terms": [
+            "photosynthesis",
+            "diagram",
+            "biology"
+          ],
+          "image_reveals_answer": false
+        },
+        {
+          "type": "short_answer",
+          "question_type": "short_answer",
+          "title": "Question 2",
+          "text": "What is the primary function of photosynthesis in living organisms?",
+          "points": 5,
+          "expected_answer": "photosynthesis",
+          "acceptable_answers": [
+            "photosynthesis",
+            "the process of photosynthesis",
+            "photosynthesis in cells"
+          ],
+          "rubric_hint": "Student should mention the role of photosynthesis in biological systems.",
+          "image_ref": null,
+          "cognitive_level": "Skill/Concept",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 2
+        },
+        {
+          "type": "stimulus",
+          "title": "Question 3",
+          "text": "Read the following passage about photosynthesis and answer the questions below.",
+          "stimulus_text": "Photosynthesis is a fundamental biological process that occurs in living organisms. Scientists have studied photosynthesis extensively and discovered that it involves multiple stages. The first stage begins with the absorption of photosynthesis, followed by a series of chemical reactions that produce energy. This energy is then used by the organism for growth, repair, and reproduction. Without photosynthesis, life as we know it would not be possible.",
+          "image_url": null,
+          "sub_questions": [
+            {
+              "type": "mc",
+              "text": "Based on the passage, what is the primary role of photosynthesis?",
+              "options": [
+                "To produce energy for the organism",
+                "To eliminate photosynthesis from the body",
+                "To slow down chemical reactions",
+                "To reduce the need for reproduction"
+              ],
+              "correct_index": 0,
+              "points": 1
+            },
+            {
+              "type": "tf",
+              "text": "According to the passage, photosynthesis involves multiple stages.",
+              "correct_answer": "True",
+              "points": 1
+            },
+            {
+              "type": "short_answer",
+              "text": "Name one purpose that organisms use the energy from photosynthesis for, according to the passage.",
+              "expected_answer": "growth",
+              "acceptable_answers": [
+                "growth",
+                "repair",
+                "reproduction"
+              ],
+              "points": 1
+            }
+          ],
+          "points": 3,
+          "image_ref": null,
+          "cognitive_level": "Strategic Thinking",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 3
+        },
+        {
+          "type": "short_answer",
+          "question_type": "short_answer",
+          "title": "Question 4",
+          "text": "What is the primary function of photosynthesis in living organisms?",
+          "points": 5,
+          "expected_answer": "photosynthesis",
+          "acceptable_answers": [
+            "photosynthesis",
+            "the process of photosynthesis",
+            "photosynthesis in cells"
+          ],
+          "rubric_hint": "Student should mention the role of photosynthesis in biological systems.",
+          "image_ref": null,
+          "cognitive_level": "Extended Thinking",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 4
+        },
+        {
+          "type": "multiple_answer",
+          "question_type": "multiple_answer",
+          "title": "Question 5",
+          "text": "Select ALL that apply. Which of the following are true about photosynthesis?",
+          "points": 5,
+          "options": [
+            "Photosynthesis involves energy conversion",
+            "Photosynthesis occurs only in animals",
+            "Photosynthesis is a biological process",
+            "Photosynthesis requires no enzymes"
+          ],
+          "correct_indices": [
+            2,
+            3
+          ],
+          "image_ref": null,
+          "cognitive_level": "Recall",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 1
+        }
+      ]
+    },
+    {
+      "id": "lincoln-second-inaugural-close",
+      "metrics": {
+        "parse_ok": 1.0,
+        "schema_valid_rate": 0.5,
+        "answer_key_valid_rate": 0.5,
+        "count_match": 0.0,
+        "type_compliance_rate": 0.1667,
+        "duplicate_free_rate": 1.0,
+        "reading_level_ok": 0.0,
+        "standard_coverage": 0.0,
+        "cognitive_tag_rate": 1.0,
+        "cognitive_distribution_match": 0.6667,
+        "grounding_rate": 0.0,
+        "deterministic_pass": 0.0
+      },
+      "deterministic_pass": false,
+      "failed_checks": [
+        "schema_valid_rate",
+        "answer_key_valid_rate",
+        "count_match",
+        "type_compliance_rate"
+      ],
+      "details": {
+        "question_count": 6,
+        "types": [
+          "stimulus",
+          "cloze",
+          "true_false",
+          "short_answer",
+          "multiple_choice",
+          "fill_in"
+        ],
+        "issues": [
+          "Q2: Unrecognised type 'true_false'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']",
+          "Q4: Unrecognised type 'multiple_choice'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']",
+          "Q5: Unrecognised type 'fill_in'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']"
+        ],
+        "duplicate_pairs": [],
+        "reading_grade": 11.7,
+        "standards_covered": {
+          "CCSS.ELA-LITERACY.RI.7.1": false,
+          "CCSS.ELA-LITERACY.L.8.4": false
+        },
+        "cognitive_levels": {
+          "1": 2,
+          "2": 2,
+          "3": 1,
+          "4": 1
+        }
+      },
+      "error": null,
+      "usage": {
+        "calls": 0,
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      "seconds": 0.0,
+      "privacy_redactions": {
+        "guarded_calls": 1,
+        "total": 0,
+        "by_category": {},
+        "placeholders": [],
+        "unscanned_parts": 0
+      },
+      "questions": [
+        {
+          "type": "stimulus",
+          "title": "Question 1",
+          "text": "Read the following passage about photosynthesis and answer the questions below.",
+          "stimulus_text": "Photosynthesis is a fundamental biological process that occurs in living organisms. Scientists have studied photosynthesis extensively and discovered that it involves multiple stages. The first stage begins with the absorption of photosynthesis, followed by a series of chemical reactions that produce energy. This energy is then used by the organism for growth, repair, and reproduction. Without photosynthesis, life as we know it would not be possible.",
+          "image_url": null,
+          "sub_questions": [
+            {
+              "type": "mc",
+              "text": "Based on the passage, what is the primary role of photosynthesis?",
+              "options": [
+                "To produce energy for the organism",
+                "To eliminate photosynthesis from the body",
+                "To slow down chemical reactions",
+                "To reduce the need for reproduction"
+              ],
+              "correct_index": 0,
+              "points": 1
+            },
+            {
+              "type": "tf",
+              "text": "According to the passage, photosynthesis involves multiple stages.",
+              "correct_answer": "True",
+              "points": 1
+            },
+            {
+              "type": "short_answer",
+              "text": "Name one purpose that organisms use the energy from photosynthesis for, according to the passage.",
+              "expected_answer": "growth",
+              "acceptable_answers": [
+                "growth",
+                "repair",
+                "reproduction"
+              ],
+              "points": 1
+            }
+          ],
+          "points": 3,
+          "image_ref": null,
+          "cognitive_level": "Recall",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 1
+        },
+        {
+          "type": "cloze",
+          "title": "Question 2",
+          "text": "The {{1}} is a fundamental process in biology. During {{2}}, organisms convert {{3}} into usable energy.",
+          "blanks": [
+            {
+              "id": 1,
+              "answer": "photosynthesis",
+              "alternatives": [
+                "photosynthesis process"
+              ]
+            },
+            {
+              "id": 2,
+              "answer": "photosynthesis",
+              "alternatives": []
+            },
+            {
+              "id": 3,
+              "answer": "photosynthesis",
+              "alternatives": [
+                "raw photosynthesis"
+              ]
+            }
+          ],
+          "points": 3,
+          "image_ref": null,
+          "cognitive_level": "Skill/Concept",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 2
+        },
+        {
+          "type": "true_false",
+          "title": "Question 3",
+          "text": "Photosynthesis is a fundamental concept in science.",
+          "points": 5,
+          "options": [
+            "True",
+            "False"
+          ],
+          "correct_index": 1,
+          "image_ref": null,
+          "cognitive_level": "Strategic Thinking",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 3
+        },
+        {
+          "type": "short_answer",
+          "question_type": "short_answer",
+          "title": "Question 4",
+          "text": "What is the primary function of photosynthesis in living organisms?",
+          "points": 5,
+          "expected_answer": "photosynthesis",
+          "acceptable_answers": [
+            "photosynthesis",
+            "the process of photosynthesis",
+            "photosynthesis in cells"
+          ],
+          "rubric_hint": "Student should mention the role of photosynthesis in biological systems.",
+          "image_ref": null,
+          "cognitive_level": "Extended Thinking",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 4
+        },
+        {
+          "type": "multiple_choice",
+          "title": "Question 5",
+          "text": "Which of the following best describes photosynthesis?",
+          "points": 5,
+          "options": [
+            "Option A about photosynthesis",
+            "Option B about photosynthesis",
+            "Option C about photosynthesis",
+            "Option D about photosynthesis"
+          ],
+          "correct_index": 1,
+          "image_ref": "image_5.png",
+          "cognitive_level": "Recall",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 1,
+          "image_description": "Diagram illustrating photosynthesis in a biological context",
+          "image_search_terms": [
+            "photosynthesis",
+            "diagram",
+            "biology"
+          ],
+          "image_reveals_answer": false
+        },
+        {
+          "type": "fill_in",
+          "question_type": "fill_in",
+          "title": "Question 6",
+          "text": "The process of ___ converts light energy into chemical energy in plants.",
+          "points": 5,
+          "correct_answer": "photosynthesis",
+          "word_bank": [
+            "photosynthesis",
+            "fermentation",
+            "osmosis",
+            "diffusion"
+          ],
+          "image_ref": null,
+          "cognitive_level": "Skill/Concept",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 2
+        }
+      ]
+    },
+    {
+      "id": "sojourner-truth-1851",
+      "metrics": {
+        "parse_ok": 1.0,
+        "schema_valid_rate": 0.8,
+        "answer_key_valid_rate": 0.8,
+        "count_match": 0.0,
+        "type_compliance_rate": 0.2,
+        "duplicate_free_rate": 0.8,
+        "reading_level_ok": 0.0,
+        "standard_coverage": 0.0,
+        "cognitive_tag_rate": 1.0,
+        "cognitive_distribution_match": 0.6,
+        "grounding_rate": 0.0,
+        "deterministic_pass": 0.0
+      },
+      "deterministic_pass": false,
+      "failed_checks": [
+        "schema_valid_rate",
+        "answer_key_valid_rate",
+        "count_match",
+        "type_compliance_rate",
+        "duplicate_free_rate"
+      ],
+      "details": {
+        "question_count": 5,
+        "types": [
+          "ordering",
+          "multiple_choice",
+          "short_answer",
+          "cloze",
+          "ordering"
+        ],
+        "issues": [
+          "Q1: Unrecognised type 'multiple_choice'; expected one of ['cloze', 'essay', 'fill_in_blank', 'ma', 'matching', 'mc', 'ordering', 'short_answer', 'stimulus', 'tf']"
+        ],
+        "duplicate_pairs": [
+          [
+            0,
+            4
+          ]
+        ],
+        "reading_grade": 11.6,
+        "standards_covered": {
+          "CCSS.ELA-LITERACY.RI.8.1": false,
+          "CCSS.ELA-LITERACY.SL.8.4": false
+        },
+        "cognitive_levels": {
+          "1": 2,
+          "2": 1,
+          "3": 1,
+          "4": 1
+        }
+      },
+      "error": null,
+      "usage": {
+        "calls": 0,
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      "seconds": 0.01,
+      "privacy_redactions": {
+        "guarded_calls": 1,
+        "total": 0,
+        "by_category": {},
+        "placeholders": [],
+        "unscanned_parts": 0
+      },
+      "questions": [
+        {
+          "type": "ordering",
+          "question_type": "ordering",
+          "title": "Question 1",
+          "text": "Arrange the steps of the photosynthesis experiment in the correct order.",
+          "points": 5,
+          "items": [
+            "First, identify the photosynthesis components",
+            "Next, observe the photosynthesis process beginning",
+            "Then, measure the photosynthesis output",
+            "Finally, record the photosynthesis results"
+          ],
+          "correct_order": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "instructions": "Arrange the following steps in the correct order.",
+          "image_ref": null,
+          "cognitive_level": "Recall",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 1
+        },
+        {
+          "type": "multiple_choice",
+          "title": "Question 2",
+          "text": "Which of the following best describes photosynthesis?",
+          "points": 5,
+          "options": [
+            "Option A about photosynthesis",
+            "Option B about photosynthesis",
+            "Option C about photosynthesis",
+            "Option D about photosynthesis"
+          ],
+          "correct_index": 1,
+          "image_ref": "image_2.png",
+          "cognitive_level": "Skill/Concept",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 2,
+          "image_description": "Diagram illustrating photosynthesis in a biological context",
+          "image_search_terms": [
+            "photosynthesis",
+            "diagram",
+            "biology"
+          ],
+          "image_reveals_answer": false
+        },
+        {
+          "type": "short_answer",
+          "question_type": "short_answer",
+          "title": "Question 3",
+          "text": "What is the primary function of photosynthesis in living organisms?",
+          "points": 5,
+          "expected_answer": "photosynthesis",
+          "acceptable_answers": [
+            "photosynthesis",
+            "the process of photosynthesis",
+            "photosynthesis in cells"
+          ],
+          "rubric_hint": "Student should mention the role of photosynthesis in biological systems.",
+          "image_ref": null,
+          "cognitive_level": "Strategic Thinking",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 3
+        },
+        {
+          "type": "cloze",
+          "title": "Question 4",
+          "text": "The {{1}} is a fundamental process in biology. During {{2}}, organisms convert {{3}} into usable energy.",
+          "blanks": [
+            {
+              "id": 1,
+              "answer": "photosynthesis",
+              "alternatives": [
+                "photosynthesis process"
+              ]
+            },
+            {
+              "id": 2,
+              "answer": "photosynthesis",
+              "alternatives": []
+            },
+            {
+              "id": 3,
+              "answer": "photosynthesis",
+              "alternatives": [
+                "raw photosynthesis"
+              ]
+            }
+          ],
+          "points": 3,
+          "image_ref": null,
+          "cognitive_level": "Extended Thinking",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 4
+        },
+        {
+          "type": "ordering",
+          "question_type": "ordering",
+          "title": "Question 5",
+          "text": "Arrange the steps of the photosynthesis experiment in the correct order.",
+          "points": 5,
+          "items": [
+            "First, identify the photosynthesis components",
+            "Next, observe the photosynthesis process beginning",
+            "Then, measure the photosynthesis output",
+            "Finally, record the photosynthesis results"
+          ],
+          "correct_order": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "instructions": "Arrange the following steps in the correct order.",
+          "image_ref": null,
+          "cognitive_level": "Recall",
+          "cognitive_framework": "dok",
+          "cognitive_level_number": 1
+        }
+      ]
+    }
+  ]
+}
