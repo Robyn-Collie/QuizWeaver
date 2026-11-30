@@ -18,7 +18,7 @@ from sqlalchemy import or_
 
 from src.database import Class, Question, Quiz
 from src.services.context import RequestContext
-from src.services.errors import forbidden, not_found
+from src.services.errors import ServiceError, forbidden, not_found
 
 
 def can_access_class(ctx: RequestContext, class_obj: Class | None) -> bool:
@@ -77,7 +77,7 @@ def require_question(ctx: RequestContext, question_id: int) -> Question:
     if question.quiz_id is not None:
         try:
             require_quiz(ctx, question.quiz_id)
-        except Exception:
+        except ServiceError:
             raise not_found("Question") from None
     return question
 
