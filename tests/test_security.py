@@ -322,7 +322,7 @@ class TestErrorMessageSanitization:
         """Non-numeric num_questions should not crash the server."""
         from unittest.mock import patch
 
-        with patch("src.web.blueprints.quizzes.generate_quiz") as mock_gen:
+        with patch("src.quiz_generator.generate_quiz") as mock_gen:
             mock_gen.return_value = None
             resp = csrf_client.post(
                 "/classes/1/generate",
@@ -339,8 +339,8 @@ class TestErrorMessageSanitization:
         from unittest.mock import patch
 
         with (
-            patch("src.web.blueprints.quizzes.generate_quiz") as mock_gen,
-            patch("src.web.blueprints.quizzes.get_class") as mock_class,
+            patch("src.quiz_generator.generate_quiz") as mock_gen,
+            patch("src.services.access.require_class") as mock_class,
         ):
             mock_class.return_value = type("C", (), {"name": "Test", "id": 1})()
             mock_gen.return_value = None

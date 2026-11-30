@@ -577,7 +577,7 @@ class TestLastUsedProvider:
 
         cls = create_class(session, "Test Class 2")
 
-        with patch("src.web.blueprints.quizzes.generate_quiz") as mock_gen:
+        with patch("src.quiz_generator.generate_quiz") as mock_gen:
             # Mock a successful quiz generation
             from unittest.mock import MagicMock
 
@@ -611,7 +611,7 @@ class TestLastUsedProvider:
 
         cls = create_class(session, "Test Class 3")
 
-        with patch("src.web.blueprints.quizzes.generate_quiz") as mock_gen:
+        with patch("src.quiz_generator.generate_quiz") as mock_gen:
             from unittest.mock import MagicMock
 
             mock_quiz = MagicMock()

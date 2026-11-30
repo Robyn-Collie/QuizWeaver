@@ -25,6 +25,18 @@ def _get_session():
     return g.db_session
 
 
+def service_context():
+    """A service-layer ``RequestContext`` for the signed-in web user (ADR 0003)."""
+    from src.services import RequestContext
+
+    return RequestContext(
+        teacher_id=flask_session.get("user_id"),
+        session=_get_session(),
+        config=current_app.config["APP_CONFIG"],
+        source="web",
+    )
+
+
 def flash_generation_error(task_label, exception):
     """Log the full exception and flash a safe, generic error message.
 

@@ -86,6 +86,8 @@ class Class(Base):
     subject = Column(String)
     standards = Column(JSON)  # Array of standards (e.g., ["SOL 7.1", "SOL 7.2"])
     config = Column(JSON)  # Class-specific config (assumed_knowledge, etc.)
+    # Teacher the class section belongs to; NULL = shared (pre-017 classes). See ADR 0006.
+    owner_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -398,9 +400,7 @@ class Standard(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     # Relationships
-    excerpts = relationship(
-        "StandardExcerpt", back_populates="standard", cascade="all, delete-orphan"
-    )
+    excerpts = relationship("StandardExcerpt", back_populates="standard", cascade="all, delete-orphan")
 
 
 class LessonPlan(Base):
@@ -521,12 +521,8 @@ class StandardExcerpt(Base):
 
     __tablename__ = "standard_excerpts"
     id = Column(Integer, primary_key=True)
-    standard_id = Column(
-        Integer, ForeignKey("standards.id", ondelete="CASCADE"), nullable=False
-    )
-    source_document_id = Column(
-        Integer, ForeignKey("source_documents.id", ondelete="CASCADE"), nullable=False
-    )
+    standard_id = Column(Integer, ForeignKey("standards.id", ondelete="CASCADE"), nullable=False)
+    source_document_id = Column(Integer, ForeignKey("source_documents.id", ondelete="CASCADE"), nullable=False)
     content_type = Column(String, nullable=False)
     source_page = Column(Integer, nullable=False)
     source_excerpt = Column(Text, nullable=False)
@@ -596,6 +592,25 @@ class GatewayUsage(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
+class ApiToken(Base):
+    """A personal access token for the REST API (ADR 0006).
+
+    Only the SHA-256 hash of the token is stored. ``token_prefix`` (the first
+    characters) lets a teacher tell their tokens apart in the list.
+    """
+
+    __tablename__ = "api_tokens"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    name = Column(String, nullable=False)
+    token_prefix = Column(String, nullable=False)
+    token_hash = Column(String, nullable=False, unique=True)
+    scope = Column(String, nullable=False, default="read")  # "read" or "write"
+    created_at = Column(DateTime, default=datetime.utcnow)
+    last_used_at = Column(DateTime, nullable=True)
+    revoked_at = Column(DateTime, nullable=True)
+
+
 def get_database_url(db_path=None, url=None):
     """Resolve the database connection URL.
 
@@ -626,8 +641,7 @@ def get_database_url(db_path=None, url=None):
         return f"sqlite:///{db_path}"
 
     raise ValueError(
-        "No database connection configured. Provide db_path, url, "
-        "or set the DATABASE_URL environment variable."
+        "No database connection configured. Provide db_path, url, or set the DATABASE_URL environment variable."
     )
 
 
@@ -681,8 +695,7 @@ def get_engine(db_path=None, url=None):
             # Provide a helpful message when psycopg2 is not installed
             if "psycopg2" in str(exc) or "No module named" in str(exc):
                 raise ImportError(
-                    "PostgreSQL support requires the psycopg2 driver. "
-                    "Install it with: pip install psycopg2-binary"
+                    "PostgreSQL support requires the psycopg2 driver. Install it with: pip install psycopg2-binary"
                 ) from exc
             raise
 

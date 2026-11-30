@@ -238,45 +238,45 @@ class TestQuizExport:
     """Tests for GET /quizzes/<id>/export/<format>."""
 
     def test_export_csv(self, qclient):
-        with patch("src.web.blueprints.quizzes.export_csv", return_value="col1,col2\nval1,val2"):
+        with patch("src.export.export_csv", return_value="col1,col2\nval1,val2"):
             resp = qclient.get("/quizzes/1/export/csv")
             assert resp.status_code == 200
             assert resp.content_type == "text/csv; charset=utf-8"
 
     def test_export_docx(self, qclient):
         buf = BytesIO(b"PK\x03\x04fake docx content")
-        with patch("src.web.blueprints.quizzes.export_docx", return_value=buf):
+        with patch("src.export.export_docx", return_value=buf):
             resp = qclient.get("/quizzes/1/export/docx")
             assert resp.status_code == 200
 
     def test_export_gift(self, qclient):
-        with patch("src.web.blueprints.quizzes.export_gift", return_value="::Q1::"):
+        with patch("src.export.export_gift", return_value="::Q1::"):
             resp = qclient.get("/quizzes/1/export/gift")
             assert resp.status_code == 200
             assert resp.content_type == "text/plain; charset=utf-8"
 
     def test_export_pdf(self, qclient):
         buf = BytesIO(b"%PDF-1.4 fake pdf content")
-        with patch("src.web.blueprints.quizzes.export_pdf", return_value=buf):
+        with patch("src.export.export_pdf", return_value=buf):
             resp = qclient.get("/quizzes/1/export/pdf")
             assert resp.status_code == 200
             assert resp.content_type == "application/pdf"
 
     def test_export_qti(self, qclient):
         buf = BytesIO(b"PK\x03\x04fake qti zip content")
-        with patch("src.web.blueprints.quizzes.export_qti", return_value=buf):
+        with patch("src.export.export_qti", return_value=buf):
             resp = qclient.get("/quizzes/1/export/qti")
             assert resp.status_code == 200
             assert resp.content_type == "application/zip"
 
     def test_export_quizizz(self, qclient):
-        with patch("src.web.blueprints.quizzes.export_quizizz_csv", return_value="q,a\n1,2"):
+        with patch("src.export.export_quizizz_csv", return_value="q,a\n1,2"):
             resp = qclient.get("/quizzes/1/export/quizizz")
             assert resp.status_code == 200
             assert resp.content_type == "text/csv; charset=utf-8"
 
     def test_export_student_mode(self, qclient):
-        with patch("src.web.blueprints.quizzes.export_csv", return_value="col1,col2\nval1,val2"):
+        with patch("src.export.export_csv", return_value="col1,col2\nval1,val2"):
             resp = qclient.get("/quizzes/1/export/csv?student=1")
             assert resp.status_code == 200
 
@@ -686,7 +686,7 @@ class TestQuizGenerate:
         mock_quiz = MagicMock()
         mock_quiz.id = 99
 
-        with patch("src.web.blueprints.quizzes.generate_quiz", return_value=mock_quiz):
+        with patch("src.quiz_generator.generate_quiz", return_value=mock_quiz):
             resp = qclient.post(
                 "/classes/1/generate",
                 data={
@@ -701,7 +701,7 @@ class TestQuizGenerate:
 
     def test_generate_post_failure(self, qclient):
         """POST /classes/<id>/generate handles generation failure."""
-        with patch("src.web.blueprints.quizzes.generate_quiz", return_value=None):
+        with patch("src.quiz_generator.generate_quiz", return_value=None):
             resp = qclient.post(
                 "/classes/1/generate",
                 data={
@@ -717,7 +717,7 @@ class TestQuizGenerate:
         from src.llm_provider import ProviderError
 
         with patch(
-            "src.web.blueprints.quizzes.generate_quiz",
+            "src.quiz_generator.generate_quiz",
             side_effect=ProviderError("API Error", "Provider is unavailable"),
         ):
             resp = qclient.post(
@@ -729,7 +729,7 @@ class TestQuizGenerate:
     def test_generate_post_generic_exception(self, qclient):
         """POST /classes/<id>/generate handles unexpected exceptions."""
         with patch(
-            "src.web.blueprints.quizzes.generate_quiz",
+            "src.quiz_generator.generate_quiz",
             side_effect=RuntimeError("Unexpected error"),
         ):
             resp = qclient.post(
@@ -743,7 +743,7 @@ class TestQuizGenerate:
         mock_quiz = MagicMock()
         mock_quiz.id = 100
 
-        with patch("src.web.blueprints.quizzes.generate_quiz", return_value=mock_quiz) as mock_gen:
+        with patch("src.quiz_generator.generate_quiz", return_value=mock_quiz) as mock_gen:
             resp = qclient.post(
                 "/classes/1/generate",
                 data={
@@ -761,7 +761,7 @@ class TestQuizGenerate:
         mock_quiz = MagicMock()
         mock_quiz.id = 101
 
-        with patch("src.web.blueprints.quizzes.generate_quiz", return_value=mock_quiz) as mock_gen:
+        with patch("src.quiz_generator.generate_quiz", return_value=mock_quiz) as mock_gen:
             resp = qclient.post(
                 "/classes/1/generate",
                 data={
