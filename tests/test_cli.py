@@ -1631,3 +1631,102 @@ class TestPrivacyCommands:
         out = capsys.readouterr().out
         assert "[OK] Added." in out
         assert "[OK] Removed." in out
+
+
+# ---------------------------------------------------------------------------
+# Context pack commands (ADR 0004)
+# ---------------------------------------------------------------------------
+
+
+def _pack_args(command, class_id, **kw):
+    base = {"pack_command": command, "class_id": class_id, "pack_id": None, "standards": None}
+    if command == "save":
+        base.update({"name": "Unit pack", "needs": None, "notes": None, "exclude": []})
+    base.update(kw)
+    return argparse.Namespace(**base)
+
+
+class TestContextPackCommands:
+    def test_show_draft_prints_meters_and_preview(self, mock_config, sample_class, capsys):
+        from src.cli.context_pack_commands import handle_context_pack
+
+        handle_context_pack(mock_config, _pack_args("show", sample_class))
+        out = capsys.readouterr().out
+        assert "(draft, not saved)" in out
+        assert "Why:" in out
+        assert "$0.00000 per request" in out
+        assert "Exactly what the model receives" in out
+
+    def test_save_list_show_delete(self, mock_config, sample_class, capsys):
+        from src.cli.context_pack_commands import handle_context_pack
+
+        handle_context_pack(
+            mock_config,
+            _pack_args("save", sample_class, needs="About a third are English learners.", notes="Use lab terms"),
+        )
+        handle_context_pack(mock_config, _pack_args("list", sample_class))
+        out = capsys.readouterr().out
+        assert "[OK] Saved context pack 'Unit pack' (ID: 1)" in out
+        assert "[1] Unit pack" in out
+
+        handle_context_pack(mock_config, _pack_args("show", sample_class, pack_id=1))
+        assert "Use lab terms" in capsys.readouterr().out
+
+        handle_context_pack(mock_config, _pack_args("delete", sample_class, pack_id=1))
+        assert "[OK] Deleted" in capsys.readouterr().out
+
+    def test_save_refuses_per_student_needs(self, mock_config, sample_class, capsys):
+        from src.cli.context_pack_commands import handle_context_pack
+
+        handle_context_pack(mock_config, _pack_args("save", sample_class, needs="He needs a scribe."))
+        out = capsys.readouterr().out
+        assert "[FAIL] Pack not saved" in out
+        assert "Class needs" in out
+
+    def test_exclude_piece(self, mock_config, sample_class, capsys):
+        from src.cli.context_pack_commands import handle_context_pack
+
+        handle_context_pack(
+            mock_config, _pack_args("save", sample_class, notes="Keep this out", exclude=["teacher_notes"])
+        )
+        handle_context_pack(mock_config, _pack_args("show", sample_class, pack_id=1))
+        assert "[excluded] Teacher notes" in capsys.readouterr().out
+
+    def test_pack_from_other_class_not_found(self, mock_config, sample_class, temp_db, capsys):
+        from src.cli.context_pack_commands import handle_context_pack
+
+        _, session, _ = temp_db
+        other = create_class(session, name="Other Class").id
+        handle_context_pack(mock_config, _pack_args("save", sample_class))
+        handle_context_pack(mock_config, _pack_args("show", other, pack_id=1))
+        handle_context_pack(mock_config, _pack_args("delete", other, pack_id=1))
+        out = capsys.readouterr().out
+        assert out.count("not found for this class") == 2
+
+    def test_class_not_found(self, mock_config, capsys):
+        from src.cli.context_pack_commands import handle_context_pack
+
+        handle_context_pack(mock_config, _pack_args("list", 999))
+        assert "not found" in capsys.readouterr().out
+
+    def test_lesson_plan_with_context_pack(self, mock_config, sample_class, capsys):
+        from src.cli.context_pack_commands import handle_context_pack
+        from src.cli.lesson_plan_commands import handle_generate_lesson_plan
+
+        handle_context_pack(mock_config, _pack_args("save", sample_class))
+        args = argparse.Namespace(
+            class_id=sample_class, topics="cells", standards=None, duration=50, context_pack_id=1
+        )
+        handle_generate_lesson_plan(mock_config, args)
+        assert "[OK] Generated lesson plan" in capsys.readouterr().out
+
+    def test_main_dispatches_context_pack(self, mock_config, sample_class, monkeypatch, tmp_path, capsys):
+        import yaml
+
+        import main
+
+        (tmp_path / "config.yaml").write_text(yaml.safe_dump(mock_config), encoding="utf-8")
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr("sys.argv", ["main.py", "context-pack", "list", "--class", str(sample_class)])
+        main.main()
+        assert "Context packs for Test Class: 0" in capsys.readouterr().out

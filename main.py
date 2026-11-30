@@ -137,6 +137,19 @@ def handle_generate(config, args):
         "sol_standards": sol_standards,
     }
 
+    context_pack_id = getattr(args, "context_pack_id", None)
+    if context_pack_id is not None:
+        from src.context_pack import get_pack
+
+        pack = get_pack(session, context_pack_id, class_id)
+        if pack is None:
+            print(f"Error: Context pack {context_pack_id} not found for class {class_id}.")
+            new_quiz.status = "failed"
+            session.commit()
+            return
+        context["context_pack"] = pack.to_dict()
+        print(f"   - Context pack: {pack.name} (replaces the lesson-log class context)")
+
     questions, _generation_metadata = run_agentic_pipeline(config, context, class_id=class_id)
 
     if not questions:
@@ -553,6 +566,9 @@ def main():
     parser_generate.add_argument(
         "--class", dest="class_id", type=int, help="Override active class for this generation."
     )
+    parser_generate.add_argument(
+        "--context-pack", dest="context_pack_id", type=int, help="Use a saved context pack for this class."
+    )
 
     # --- New Class Command ---
     parser_new_class = subparsers.add_parser("new-class", help="Create a new class/block.")
@@ -592,6 +608,7 @@ def main():
     # --- Register CLI module commands ---
     from src.cli.analytics_commands import register_analytics_commands
     from src.cli.class_commands import register_class_commands
+    from src.cli.context_pack_commands import register_context_pack_commands
     from src.cli.lesson_plan_commands import register_lesson_plan_commands
     from src.cli.privacy_commands import register_privacy_commands
     from src.cli.provider_commands import register_provider_commands
@@ -617,6 +634,7 @@ def main():
     register_variant_commands(subparsers)
     register_topic_commands(subparsers)
     register_privacy_commands(subparsers)
+    register_context_pack_commands(subparsers)
 
     args = parser.parse_args()
 
@@ -720,6 +738,10 @@ def main():
             "privacy-check": privacy_commands.handle_privacy_check,
         }[args.command]
         handler(config, args)
+    elif args.command == "context-pack":
+        from src.cli.context_pack_commands import handle_context_pack
+
+        handle_context_pack(config, args)
     elif args.command == "browse-standards":
         from src.cli.standards_commands import handle_browse_standards
 

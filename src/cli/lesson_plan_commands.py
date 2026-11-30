@@ -18,6 +18,7 @@ def register_lesson_plan_commands(subparsers):
     p.add_argument("--topics", type=str, required=True, help="Comma-separated topics.")
     p.add_argument("--standards", type=str, help="Comma-separated standards.")
     p.add_argument("--duration", type=int, default=50, help="Duration in minutes (default 50).")
+    p.add_argument("--context-pack", dest="context_pack_id", type=int, help="Use a saved context pack for this class.")
 
     # export-lesson-plan
     p = subparsers.add_parser("export-lesson-plan", help="Export a lesson plan to file.")
@@ -49,6 +50,7 @@ def handle_generate_lesson_plan(config, args):
             topics=topics,
             standards=standards,
             duration_minutes=args.duration,
+            context_pack_id=getattr(args, "context_pack_id", None),
         )
         if plan:
             print(f"[OK] Generated lesson plan: {plan.title} (ID: {plan.id})")
