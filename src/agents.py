@@ -420,7 +420,9 @@ class CriticAgent:
 
         # Build class context section for critic
         class_context_section = ""
-        if class_context:
+        if class_context and class_context.get("pack_text"):
+            class_context_section = "\n" + class_context["pack_text"] + "\n"
+        elif class_context:
             lesson_logs = class_context.get("lesson_logs", [])
             assumed_knowledge = class_context.get("assumed_knowledge", {})
             if lesson_logs or assumed_knowledge:
@@ -711,10 +713,14 @@ class Orchestrator:
             # --- Step 3: LLM critique ---
             print("   [Agent Loop] Critiquing draft...")
             content_summary = context.get("content_summary", "")
-            class_context = {
-                "lesson_logs": context.get("lesson_logs", []),
-                "assumed_knowledge": context.get("assumed_knowledge", {}),
-            }
+            pack = _context_pack_from(context)
+            if pack is not None:
+                class_context = {"pack_text": pack.render()}
+            else:
+                class_context = {
+                    "lesson_logs": context.get("lesson_logs", []),
+                    "assumed_knowledge": context.get("assumed_knowledge", {}),
+                }
             cognitive_config = {
                 "cognitive_framework": context.get("cognitive_framework"),
                 "cognitive_distribution": context.get("cognitive_distribution"),
@@ -840,6 +846,7 @@ class Orchestrator:
             "topics_from_lessons": unique_topics[:20],
             "user_provided_content": context.get("user_provided_content", False),
             "question_types": context.get("question_types", []),
+            "context_pack": pack.summary() if (pack := _context_pack_from(context)) is not None else None,
             "privacy_redactions": summarize_redactions(get_redaction_log()[getattr(self, "_redaction_start", 0) :]),
         }
 
@@ -908,6 +915,16 @@ def _accumulate_tokens(metrics: AgentMetrics, audit_log_len_before: int) -> None
             metrics.output_tokens += estimate_tokens("x" * response_chars)
 
 
+def _context_pack_from(context: Dict[str, Any]):
+    """The ContextPack in *context* (stored as a dict), or None when generation uses no pack."""
+    data = context.get("context_pack")
+    if not data:
+        return None
+    from src.context_pack import ContextPack
+
+    return ContextPack.from_dict(data) if isinstance(data, dict) else data
+
+
 def _build_class_context_section(context: Dict[str, Any]) -> str:
     """Build the class context section for generator/critic prompts.
 
@@ -924,6 +941,14 @@ def _build_class_context_section(context: Dict[str, Any]) -> str:
         parts.append(
             "**Teacher-Provided Content (PRIMARY -- generate questions ONLY about this):**\n" + content_summary
         )
+
+    # A teacher-reviewed context pack replaces the ad-hoc class context (ADR 0004).
+    pack = _context_pack_from(context)
+    if pack is not None:
+        rendered = pack.render()
+        if rendered:
+            parts.append(rendered)
+        return "\n".join(parts)
 
     lesson_logs = context.get("lesson_logs", [])
     assumed_knowledge = context.get("assumed_knowledge", {})
@@ -1102,8 +1127,9 @@ def run_agentic_pipeline(config, context, class_id=None, web_mode=False):
     Returns:
         Tuple of (questions, metadata) from the Orchestrator.
     """
-    # Enrich context with class data if class_id provided
-    if class_id is not None:
+    # Enrich context with class data if class_id provided. A selected context
+    # pack already holds the teacher-reviewed class context, so it is not rebuilt.
+    if class_id is not None and not context.get("context_pack"):
         try:
             db_path = config.get("paths", {}).get("database_file", "quiz_warehouse.db")
             engine = get_engine(db_path)
