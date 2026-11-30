@@ -1,0 +1,284 @@
+# Eval set us-founding-texts-6-8 v1. Do not edit a published version: copy it to v2.
+name: us-founding-texts-6-8
+version: 1
+title: Informational reading from US founding documents and speeches
+description: Constitution, Declaration, Bill of Rights, Lincoln and Sojourner Truth, paired with CCSS ELA informational-text
+  standards.
+standard_set: ccss_ela
+created: '2026-11-30'
+data_note: Public-domain passages only. No student data of any kind.
+defaults:
+  grade_level: 8th Grade
+  grade_band: 6-8
+  num_questions: 4
+  question_types:
+  - mc
+  - tf
+  - short_answer
+  difficulty: 3
+  cognitive_framework: dok
+  cognitive_distribution:
+    1: 1
+    2: 2
+    3: 1
+cases:
+- id: constitution-preamble
+  title: Preamble to the Constitution
+  standards:
+  - CCSS.ELA-LITERACY.RI.6.1
+  - CCSS.ELA-LITERACY.L.8.4
+  coverage_keywords:
+    CCSS.ELA-LITERACY.RI.6.1:
+    - purpose
+    - people
+    - union
+    - justice
+    - liberty
+    CCSS.ELA-LITERACY.L.8.4:
+    - tranquility
+    - posterity
+    - ordain
+    - welfare
+    - common defence
+  source:
+    author: Constitutional Convention
+    work: Constitution of the United States, Preamble
+    year: 1787
+    url: https://en.wikisource.org/wiki/Constitution_of_the_United_States_of_America
+    licence: Public domain (published before 1931)
+    excerpt: Complete.
+    retrieved: 2026-11-30 (Wikisource parse API)
+  passage: |
+    We the People of the United States, in Order to form a more perfect Union, establish Justice, insure domestic Tranquility, provide for the common defence, promote the general Welfare, and secure the Blessings of Liberty to ourselves and our Posterity, do ordain and establish this Constitution for the United States of America.
+- id: constitution-three-branches
+  title: Who holds each power
+  standards:
+  - CCSS.ELA-LITERACY.RI.8.5
+  - CCSS.ELA-LITERACY.RI.7.1
+  coverage_keywords:
+    CCSS.ELA-LITERACY.RI.8.5:
+    - legislative
+    - executive
+    - judicial
+    - congress
+    - president
+    - court
+    CCSS.ELA-LITERACY.RI.7.1:
+    - senate
+    - house
+    - four years
+    - supreme
+  source:
+    author: Constitutional Convention
+    work: Constitution of the United States, Art. I s.1, Art. II s.1, Art. III s.1
+    year: 1787
+    url: https://en.wikisource.org/wiki/Constitution_of_the_United_States_of_America
+    licence: Public domain (published before 1931)
+    excerpt: First sentence(s) of each article's first section, trimmed at sentence boundaries.
+    retrieved: 2026-11-30 (Wikisource parse API)
+  passage: |
+    All legislative Powers herein granted shall be vested in a Congress of the United States, which shall consist of a Senate and House of Representatives.
+
+    The executive Power shall be vested in a President of the United States of America.
+
+    The judicial Power of the United States, shall be vested in one supreme Court, and in such inferior Courts as the Congress may from time to time ordain and establish.
+- id: declaration-opening
+  title: Why the colonies explain themselves
+  standards:
+  - CCSS.ELA-LITERACY.RI.8.1
+  - CCSS.ELA-LITERACY.L.8.4
+  coverage_keywords:
+    CCSS.ELA-LITERACY.RI.8.1:
+    - causes
+    - separation
+    - declare
+    - respect
+    - opinions of mankind
+    CCSS.ELA-LITERACY.L.8.4:
+    - dissolve
+    - political bands
+    - impel
+    - decent respect
+  source:
+    author: Second Continental Congress
+    work: Declaration of Independence (engrossed copy), opening sentence
+    year: 1776
+    url: https://en.wikisource.org/wiki/United_States_Declaration_of_Independence_(engrossed_copy)
+    licence: Public domain (published before 1931)
+    excerpt: First sentence, complete.
+    retrieved: 2026-11-30 (Wikisource parse API)
+  passage: |
+    When in the Course of human events, it becomes necessary for one people to dissolve the political bands which have connected them with another, and to assume among the powers of the earth, the separate and equal station to which the Laws of Nature and of Nature’s God entitle them, a decent respect to the opinions of mankind requires that they should declare the causes which impel them to the separation.
+- id: declaration-self-evident-truths
+  title: Self-evident truths
+  standards:
+  - CCSS.ELA-LITERACY.RI.7.1
+  - CCSS.ELA-LITERACY.RI.8.5
+  coverage_keywords:
+    CCSS.ELA-LITERACY.RI.7.1:
+    - equal
+    - rights
+    - life
+    - liberty
+    - happiness
+    - consent
+    CCSS.ELA-LITERACY.RI.8.5:
+    - governments
+    - abolish
+    - alter
+    - prudence
+    - despotism
+  source:
+    author: Second Continental Congress
+    work: Declaration of Independence (engrossed copy), second paragraph
+    year: 1776
+    url: https://en.wikisource.org/wiki/United_States_Declaration_of_Independence_(engrossed_copy)
+    licence: Public domain (published before 1931)
+    excerpt: Start of the second paragraph; editorial line markers removed, trimmed at a sentence boundary.
+    retrieved: 2026-11-30 (Wikisource parse API)
+  passage: |
+    We hold these truths to be self-evident, that all men are created equal, that they are endowed by their Creator with certain unalienable Rights, that among these are Life, Liberty and the pursuit of Happiness. That to secure these rights, Governments are instituted among Men, deriving their just powers from the consent of the governed, That whenever any Form of Government becomes destructive of these ends, it is the Right of the People to alter or to abolish it, and to institute new Government, laying its foundation on such principles and organizing its powers in such form, as to them shall seem most likely to effect their Safety and Happiness. Prudence, indeed, will dictate that Governments long established should not be changed for light and transient causes; and accordingly all experience hath shewn, that mankind are more disposed to suffer, while evils are sufferable, than to right themselves by abolishing the forms to which they are accustomed.
+- id: first-amendment
+  title: The First Amendment
+  standards:
+  - CCSS.ELA-LITERACY.RI.6.1
+  - CCSS.ELA-LITERACY.L.7.4
+  coverage_keywords:
+    CCSS.ELA-LITERACY.RI.6.1:
+    - religion
+    - speech
+    - press
+    - assemble
+    - petition
+    CCSS.ELA-LITERACY.L.7.4:
+    - abridging
+    - redress
+    - grievances
+    - establishment
+  source:
+    author: First Congress
+    work: Bill of Rights, First Amendment (Article the third as proposed)
+    year: 1791
+    url: https://en.wikisource.org/wiki/United_States_Bill_of_Rights
+    licence: Public domain (published before 1931)
+    excerpt: Complete.
+    retrieved: 2026-11-30 (Wikisource parse API)
+  passage: |
+    Congress shall make no law respecting an establishment of religion, or prohibiting the free exercise thereof; or abridging the freedom of speech, or of the press; or the right of the people peaceably to assemble, and to petition the Government for a redress of grievances.
+- id: fourth-amendment
+  title: The Fourth Amendment
+  standards:
+  - CCSS.ELA-LITERACY.RI.7.1
+  - CCSS.ELA-LITERACY.L.8.4
+  coverage_keywords:
+    CCSS.ELA-LITERACY.RI.7.1:
+    - search
+    - seizure
+    - warrant
+    - houses
+    - papers
+    CCSS.ELA-LITERACY.L.8.4:
+    - unreasonable
+    - probable cause
+    - affirmation
+    - particularly
+  source:
+    author: First Congress
+    work: Bill of Rights, Fourth Amendment (Article the sixth as proposed)
+    year: 1791
+    url: https://en.wikisource.org/wiki/United_States_Bill_of_Rights
+    licence: Public domain (published before 1931)
+    excerpt: Complete.
+    retrieved: 2026-11-30 (Wikisource parse API)
+  passage: |
+    The right of the people to be secure in their persons, houses, papers, and effects, against unreasonable searches and seizures, shall not be violated, and no Warrants shall issue, but upon probable cause, supported by Oath or affirmation, and particularly describing the place to be searched, and the persons or things to be seized.
+- id: gettysburg-address
+  title: The Gettysburg Address
+  standards:
+  - CCSS.ELA-LITERACY.RI.8.5
+  - CCSS.ELA-LITERACY.RI.6.1
+  coverage_keywords:
+    CCSS.ELA-LITERACY.RI.8.5:
+    - dedicate
+    - consecrate
+    - hallow
+    - structure
+    - paragraph
+    CCSS.ELA-LITERACY.RI.6.1:
+    - civil war
+    - battle
+    - nation
+    - equal
+    - freedom
+    - government of the people
+  source:
+    author: Abraham Lincoln
+    work: Gettysburg Address (Bliss copy)
+    year: 1863
+    url: https://en.wikisource.org/wiki/Gettysburg_Address_(Bliss_copy)
+    licence: Public domain (published before 1931)
+    excerpt: Complete.
+    retrieved: 2026-11-30 (Wikisource parse API)
+  passage: |
+    Four score and seven years ago our fathers brought forth, on this continent, a new nation, conceived in Liberty, and dedicated to the proposition that all men are created equal.
+
+    Now we are engaged in a great civil war, testing whether that nation, or any nation so conceived and so dedicated, can long endure. We are met on a great battle-field of that war. We have come to dedicate a portion of that field, as a final resting place for those who here gave their lives that that nation might live. It is altogether fitting and proper that we should do this.
+
+    But, in a larger sense, we can not dedicate—we can not consecrate—we can not hallow—this ground. The brave men, living and dead, who struggled here, have consecrated it, far above our poor power to add or detract. The world will little note, nor long remember what we say here, but it can never forget what they did here. It is for us the living, rather, to be dedicated here to the unfinished work which they who fought here have thus far so nobly advanced. It is rather for us to be here dedicated to the great task remaining before us—that from these honored dead we take increased devotion to that cause for which they gave the last full measure of devotion—that we here highly resolve that these dead shall not have died in vain—that this nation, under God, shall have a new birth of freedom—and that government of the people, by the people, for the people, shall not perish from the earth.
+- id: lincoln-second-inaugural-close
+  title: With malice toward none
+  standards:
+  - CCSS.ELA-LITERACY.RI.7.1
+  - CCSS.ELA-LITERACY.L.8.4
+  coverage_keywords:
+    CCSS.ELA-LITERACY.RI.7.1:
+    - malice
+    - charity
+    - peace
+    - wounds
+    - widow
+    - orphan
+    CCSS.ELA-LITERACY.L.8.4:
+    - malice
+    - charity
+    - firmness
+    - cherish
+  source:
+    author: Abraham Lincoln
+    work: Second Inaugural Address, final paragraph
+    year: 1865
+    url: https://en.wikisource.org/wiki/Abraham_Lincoln%27s_Second_Inaugural_Address
+    licence: Public domain (published before 1931)
+    excerpt: Final paragraph, complete.
+    retrieved: 2026-11-30 (Wikisource parse API)
+  passage: |
+    With malice toward none; with charity for all; with firmness in the right, as God gives us to see the right, let us strive on to finish the work we are in; to bind up the nation's wounds; to care for him who shall have borne the battle, and for his widow, and his orphan—to do all which may achieve and cherish a just and lasting peace among ourselves, and with all nations.
+- id: sojourner-truth-1851
+  title: Women's Rights Convention speech
+  standards:
+  - CCSS.ELA-LITERACY.RI.8.1
+  - CCSS.ELA-LITERACY.SL.8.4
+  coverage_keywords:
+    CCSS.ELA-LITERACY.RI.8.1:
+    - woman
+    - rights
+    - muscle
+    - work
+    - pint
+    - quart
+    CCSS.ELA-LITERACY.SL.8.4:
+    - claim
+    - argument
+    - evidence
+    - equal
+    - intellect
+  source:
+    author: Sojourner Truth (reported by Marius Robinson)
+    work: Women's Rights Convention Speech, Akron
+    year: 1851
+    url: https://en.wikisource.org/wiki/Sojourner_Truth%27s_Women%27s_Rights_Convention_Speech_(1851)
+    licence: Public domain (published before 1931)
+    excerpt: Opening paragraphs, trimmed at a sentence boundary.
+    retrieved: 2026-11-30 (Wikisource parse API)
+  passage: |
+    I want to say a few words about this matter. I am a woman’s rights. I have as much muscle as any man, and can do as much work as any man. I have plowed and reaped and husked and chopped and mowed, and can any man do more than that? I have heard much about the sexes being equal; I can carry as much as any man, and can eat as much too, if I can get it. I am as strong as any man that is now. As for intellect, all I can say is, if women have a pint and man a quart — why can’t she have her little pint full? You need not be afraid to give us our rights for fear we will take too much, — for we can't take more than our pint’ll hold. The poor men seem to be all in confusion, and don't know what to do. Why children, if you have woman’s rights, give it to her and you will feel better. You will have your own rights, and they won't be so much trouble. I can't read, but I can hear.

@@ -1,0 +1,267 @@
+# Eval set ela-literature-6-8 v1. Do not edit a published version: copy it to v2.
+name: ela-literature-6-8
+version: 1
+title: Middle-school literature from public-domain poems and fiction
+description: Poems by Frost, Dickinson and Lazarus and the opening of Alice's Adventures in Wonderland, paired with
+  CCSS ELA reading standards.
+standard_set: ccss_ela
+created: '2026-11-30'
+data_note: Public-domain passages only. No student data of any kind.
+defaults:
+  grade_level: 7th Grade
+  grade_band: 6-8
+  num_questions: 4
+  question_types:
+  - mc
+  - tf
+  - short_answer
+  difficulty: 3
+  cognitive_framework: blooms
+  cognitive_distribution:
+    1: 1
+    2: 1
+    3: 1
+    4: 1
+cases:
+- id: frost-road-not-taken
+  title: The Road Not Taken
+  standards:
+  - CCSS.ELA-LITERACY.RL.6.2
+  - CCSS.ELA-LITERACY.RL.8.4
+  coverage_keywords:
+    CCSS.ELA-LITERACY.RL.6.2:
+    - choice
+    - choose
+    - decision
+    - theme
+    - road
+    CCSS.ELA-LITERACY.RL.8.4:
+    - diverged
+    - wanted wear
+    - sigh
+    - meaning
+    - word
+    - phrase
+  source:
+    author: Robert Frost
+    work: 'Mountain Interval: The Road Not Taken'
+    year: 1916
+    url: https://en.wikisource.org/wiki/Mountain_Interval/The_Road_Not_Taken
+    licence: Public domain (published before 1931)
+    excerpt: Complete poem.
+    retrieved: 2026-11-30 (Wikisource parse API)
+  passage: |
+    Two roads diverged in a yellow wood,
+    And sorry I could not travel both
+    And be one traveler, long I stood
+    And looked down one as far as I could
+    To where it bent in the undergrowth;
+    Then took the other, as just as fair,
+    And having perhaps the better claim,
+    Because it was grassy and wanted wear;
+    Though as for that the passing there
+    Had worn them really about the same,
+    And both that morning equally lay
+    In leaves no step had trodden black.
+    Oh, I kept the first for another day!
+    Yet knowing how way leads on to way,
+    I doubted if I should ever come back.
+    I shall be telling this with a sigh
+    Somewhere ages and ages hence:
+    Two roads diverged in a wood, and I—
+    I took the one less travelled by,
+    And that has made all the difference.
+- id: dickinson-hope
+  title: Hope is the thing with feathers
+  standards:
+  - CCSS.ELA-LITERACY.RL.7.2
+  - CCSS.ELA-LITERACY.RL.8.4
+  coverage_keywords:
+    CCSS.ELA-LITERACY.RL.7.2:
+    - hope
+    - theme
+    - central idea
+    CCSS.ELA-LITERACY.RL.8.4:
+    - bird
+    - feathers
+    - metaphor
+    - gale
+    - storm
+    - crumb
+  source:
+    author: Emily Dickinson
+    work: 'Poems: Second Series, VI. Hope'
+    year: 1891
+    url: https://en.wikisource.org/wiki/Poems:_Second_Series_(Dickinson)/Hope
+    licence: Public domain (published before 1931)
+    excerpt: Complete poem.
+    retrieved: 2026-11-30 (Wikisource parse API)
+  passage: |
+    HOPE is the thing with feathers
+    That perches in the soul,
+    And sings the tune without the words,
+    And never stops at all,
+    And sweetest in the gale is heard;
+    And sore must be the storm
+    That could abash the little bird
+    That kept so many warm.
+    I've heard it in the chillest land,
+    And on the strangest sea;
+    Yet, never, in extremity,
+    It asked a crumb of me.
+- id: lazarus-new-colossus
+  title: The New Colossus
+  standards:
+  - CCSS.ELA-LITERACY.RL.6.1
+  - CCSS.ELA-LITERACY.RL.8.4
+  coverage_keywords:
+    CCSS.ELA-LITERACY.RL.6.1:
+    - statue
+    - woman
+    - torch
+    - exiles
+    - welcome
+    CCSS.ELA-LITERACY.RL.8.4:
+    - colossus
+    - brazen
+    - huddled
+    - golden door
+    - lamp
+    - mother of exiles
+  source:
+    author: Emma Lazarus
+    work: The New Colossus
+    year: 1883
+    url: https://en.wikisource.org/wiki/The_New_Colossus
+    licence: Public domain (published before 1931)
+    excerpt: Complete sonnet.
+    retrieved: 2026-11-30 (Wikisource parse API)
+  passage: |
+    Not like the brazen giant of Greek fame,
+    With conquering limbs astride from land to land;
+    Here at our sea-washed, sunset gates shall stand
+    A mighty woman with a torch, whose flame
+    Is the imprisoned lightning, and her name
+    Mother of Exiles. From her beacon-hand
+    Glows world-wide welcome; her mild eyes command
+    The air-bridged harbor that twin cities frame.
+    "Keep, ancient lands, your storied pomp!" cries she
+    With silent lips. "Give me your tired, your poor,
+    Your huddled masses yearning to breathe free,
+    The wretched refuse of your teeming shore.
+    Send these, the homeless, tempest-tost to me,
+    I lift my lamp beside the golden door!"
+- id: carroll-alice-bank
+  title: Alice on the river bank
+  standards:
+  - CCSS.ELA-LITERACY.RL.6.1
+  - CCSS.ELA-LITERACY.RL.6.3
+  coverage_keywords:
+    CCSS.ELA-LITERACY.RL.6.1:
+    - sister
+    - book
+    - pictures
+    - bored
+    - tired
+    CCSS.ELA-LITERACY.RL.6.3:
+    - rabbit
+    - pink eyes
+    - daisy
+    - daisy-chain
+  source:
+    author: Lewis Carroll
+    work: Alice's Adventures in Wonderland (1866 ed.), Chapter I
+    year: 1866
+    url: https://en.wikisource.org/wiki/Alice%27s_Adventures_in_Wonderland_(1866)/Chapter_1
+    licence: Public domain (published before 1931)
+    excerpt: First two paragraphs, complete.
+    retrieved: 2026-11-30 (Wikisource parse API)
+  passage: |
+    Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do: once or twice she had peeped into the book her sister was reading, but it had no pictures or conversations in it, "and what is the use of a book," thought Alice, "without pictures or conversations?"
+
+    So she was considering in her own mind, (as well as she could, for the hot day made her feel very sleepy and stupid,) whether the pleasure of making a daisy-chain would be worth the trouble of getting up and picking the daisies, when suddenly a white rabbit with pink eyes ran close by her.
+- id: carroll-alice-rabbit
+  title: The White Rabbit's watch
+  standards:
+  - CCSS.ELA-LITERACY.RL.6.3
+  - CCSS.ELA-LITERACY.RL.7.1
+  coverage_keywords:
+    CCSS.ELA-LITERACY.RL.6.3:
+    - rabbit
+    - watch
+    - pocket
+    - hole
+    - late
+    CCSS.ELA-LITERACY.RL.7.1:
+    - curiosity
+    - never before
+    - remarkable
+    - evidence
+  source:
+    author: Lewis Carroll
+    work: Alice's Adventures in Wonderland (1866 ed.), Chapter I
+    year: 1866
+    url: https://en.wikisource.org/wiki/Alice%27s_Adventures_in_Wonderland_(1866)/Chapter_1
+    licence: Public domain (published before 1931)
+    excerpt: One paragraph, complete.
+    retrieved: 2026-11-30 (Wikisource parse API)
+  passage: |
+    There was nothing so very remarkable in that; nor did Alice think it so very much out of the way to hear the Rabbit say to itself, "Oh dear! Oh dear! I shall be too late!" (when she thought it over afterwards, it occurred to her that she ought to have wondered at this, but at the time it all seemed quite natural;) but when the Rabbit actually took a watch out of its waistcoat-pocket, and looked at it, and then hurried on, Alice started to her feet, for it flashed across her mind that she had never before seen a rabbit with either a waistcoat-pocket, or a watch to take out of it, and, burning with curiosity, she ran across the field after it, and was just in time to see it pop down a large rabbit-hole under the hedge.
+- id: carroll-alice-falling
+  title: Down the rabbit-hole
+  standards:
+  - CCSS.ELA-LITERACY.RL.6.3
+  - CCSS.ELA-LITERACY.RL.8.1
+  coverage_keywords:
+    CCSS.ELA-LITERACY.RL.6.3:
+    - well
+    - fall
+    - tunnel
+    - cupboards
+    - marmalade
+    - jar
+    CCSS.ELA-LITERACY.RL.8.1:
+    - slowly
+    - deep
+    - evidence
+    - look about
+  source:
+    author: Lewis Carroll
+    work: Alice's Adventures in Wonderland (1866 ed.), Chapter I
+    year: 1866
+    url: https://en.wikisource.org/wiki/Alice%27s_Adventures_in_Wonderland_(1866)/Chapter_1
+    licence: Public domain (published before 1931)
+    excerpt: Two paragraphs, complete.
+    retrieved: 2026-11-30 (Wikisource parse API)
+  passage: |
+    The rabbit-hole went straight on like a tunnel for some way, and then dipped suddenly down, so suddenly that Alice had not a moment to think about stopping herself before she found herself falling down what seemed to be a very deep well.
+
+    Either the well was very deep, or she fell very slowly, for she had plenty of time as she went down to look about her, and to wonder what was going to happen next. First, she tried to look down and make out what she was coming to, but it was too dark to see anything: then she looked at the sides of the well, and noticed that they were filled with cupboards and book-shelves: here and there she saw maps and pictures hung upon pegs. She took down a jar from one of the shelves as she passed; it was labelled "ORANGE MARMALADE," but to her great disappointment it was empty: she did not like to drop the jar for fear of killing somebody underneath, so managed to put it into one of the cupboards as she fell past it.
+- id: carroll-alice-down-down
+  title: Down, down, down
+  standards:
+  - CCSS.ELA-LITERACY.RL.7.1
+  - CCSS.ELA-LITERACY.L.7.4
+  coverage_keywords:
+    CCSS.ELA-LITERACY.RL.7.1:
+    - miles
+    - centre
+    - earth
+    - lessons
+    - schoolroom
+    CCSS.ELA-LITERACY.L.7.4:
+    - latitude
+    - longitude
+    - antipathies
+    - grand words
+    - meaning
+  source:
+    author: Lewis Carroll
+    work: Alice's Adventures in Wonderland (1866 ed.), Chapter I
+    year: 1866
+    url: https://en.wikisource.org/wiki/Alice%27s_Adventures_in_Wonderland_(1866)/Chapter_1
+    licence: Public domain (published before 1931)
+    excerpt: One paragraph, complete.
+    retrieved: 2026-11-30 (Wikisource parse API)
+  passage: |
+    Down, down, down. Would the fall never come to an end! "I wonder how many miles I've fallen by this time'?" she said aloud. "I must be getting somewhere near the centre of the earth. Let me see: that would be four thousand miles down, I think—" (for, you see, Alice had learnt several things of this sort in her lessons in the schoolroom, and though this was not a very good opportunity for showing off her knowledge, as there was no one to listen to her, still it was good practice to say it over) "—yes, that's about the right distance—but then I wonder what Latitude or Longitude I've got to?" (Alice had not the slightest idea what Latitude was, or Longitude either, but she thought they were nice grand words to say.)
