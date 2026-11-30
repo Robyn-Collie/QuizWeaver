@@ -45,7 +45,9 @@ were sent as bare codes ("SOL 7.1"), so the model had to guess what each one mea
 5. **A selected pack replaces the automatic context.** `generate_quiz(..., context_pack_id=...)`
    and `generate_lesson_plan(..., context_pack_id=...)` load the pack for that class only. For
    quizzes the pipeline then skips the lesson-log enrichment; the generator and the critic both get
-   the rendered pack, and the pack's standard codes become the default targets. Lesson plans add
+   the rendered pack, and the pack's standard codes become the default targets (only while its
+   standards piece is included). The pipeline refuses a pack whose class id differs from the
+   class it is generating for, even when a caller skips the loaders above. Lesson plans add
    the pack before the output instructions. The Glass Box records which pieces were used (labels
    and token counts only, no text): `prompt_summary.context_pack` on quizzes and a new
    `lesson_plans.generation_metadata` column. Without a pack, both generators behave exactly as
@@ -95,5 +97,12 @@ were sent as bare codes ("SOL 7.1"), so the model had to guess what each one mea
 - The meter prices the input of one request on the configured route. Per-quiz provider overrides
   and the critic's own route are not reflected; the Glass Box cost after generation remains the
   authoritative figure.
+- The generator's role line ("Role: 7th Grade teacher") still comes from the class's grade, not
+  from the grade piece, so editing or excluding that piece changes the context section only.
+- The per-student rules apply to the class-needs piece only. Teacher notes are free prose where
+  "he" or "she" often means a scientist or an author, so they get the roster, never-send and
+  pattern checks but not the pronoun rule.
+- A stored pack whose data has a piece kind this version does not know (from a newer schema)
+  loads without that piece instead of failing.
 - The editor previews server-side (an "Update Preview" button) rather than recounting tokens in
   the browser, so the meter and the preview always come from the same code as generation.

@@ -96,7 +96,7 @@ def generate_quiz(
 
     # Resolve SOL standards: explicit arg > config default
     resolved_sol = sol_standards
-    if resolved_sol is None and pack is not None and pack.standard_codes:
+    if resolved_sol is None and pack is not None and pack.standard_codes and pack.piece("standards").included:
         resolved_sol = list(pack.standard_codes)
     if resolved_sol is None:
         resolved_sol = config.get("generation", {}).get("sol_standards", [])

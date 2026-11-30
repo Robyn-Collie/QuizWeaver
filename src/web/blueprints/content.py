@@ -617,8 +617,9 @@ def lesson_plan_generate():
             ), 400
 
         # Optional saved context pack (ADR 0004); it must belong to the chosen class
-        context_pack_id = request.form.get("context_pack_id", type=int)
-        if context_pack_id is not None and get_pack(session, context_pack_id, class_id) is None:
+        raw_pack_id = request.form.get("context_pack_id", "").strip()
+        context_pack_id = int(raw_pack_id) if raw_pack_id.isdigit() else None
+        if raw_pack_id and (context_pack_id is None or get_pack(session, context_pack_id, class_id) is None):
             return render_template(
                 "lesson_plans/generate.html",
                 context_packs_by_class=packs_by_class,
@@ -627,7 +628,7 @@ def lesson_plan_generate():
                 current_provider=current_provider,
                 prefill_topics=topics_str,
                 prefill_standards=standards_str,
-                error="That context pack belongs to a different class.",
+                error="That context pack was not found for this class.",
             ), 400
 
         topics = [t.strip() for t in topics_str.split(",") if t.strip()] if topics_str else None

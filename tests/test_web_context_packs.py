@@ -178,7 +178,7 @@ class TestClassIsolation:
             "/lesson-plans/generate", data={"class_id": "2", "topics": "cells", "context_pack_id": str(saved_pack)}
         )
         assert resp.status_code == 400
-        assert b"different class" in resp.data
+        assert b"not found for this class" in resp.data
 
 
 class TestGenerationWithPack:
@@ -213,3 +213,15 @@ class TestGenerationWithPack:
 
     def test_lesson_plan_form_lists_packs(self, flask_client, saved_pack):
         assert b"Test Class: Class one pack" in flask_client.get("/lesson-plans/generate").data
+
+
+class TestMalformedPackId:
+    def test_non_numeric_pack_id_refused_for_quiz(self, flask_client):
+        resp = flask_client.post("/classes/1/generate", data={"num_questions": "2", "context_pack_id": "abc"})
+        assert resp.status_code == 404
+
+    def test_non_numeric_pack_id_refused_for_lesson_plan(self, flask_client):
+        resp = flask_client.post(
+            "/lesson-plans/generate", data={"class_id": "1", "topics": "cells", "context_pack_id": "abc"}
+        )
+        assert resp.status_code == 400

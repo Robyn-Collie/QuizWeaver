@@ -160,7 +160,7 @@ def generate_lesson_plan(
         if pack is None:
             logger.warning("generate_lesson_plan: context pack %s not found for class %s", context_pack_id, class_id)
             return None
-        if not standards and pack.standard_codes:
+        if not standards and pack.standard_codes and pack.piece("standards").included:
             standards = list(pack.standard_codes)
 
     # Create lesson plan record with generating status

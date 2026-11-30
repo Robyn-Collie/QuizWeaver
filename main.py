@@ -101,6 +101,17 @@ def handle_generate(config, args):
     grade_level = args.grade if args.grade else config["generation"]["default_grade_level"]
     sol_standards = args.sol if args.sol else config["generation"]["sol_standards"]
 
+    pack = None
+    context_pack_id = getattr(args, "context_pack_id", None)
+    if context_pack_id is not None:
+        from src.context_pack import get_pack
+
+        pack = get_pack(session, context_pack_id, class_id)
+        if pack is None:
+            print(f"Error: Context pack {context_pack_id} not found for class {class_id}.")
+            session.close()
+            return
+
     # --- 2. Create Quiz Record ---
     print("\nStep 2: Creating new quiz record...")
     style_profile = {
@@ -137,16 +148,7 @@ def handle_generate(config, args):
         "sol_standards": sol_standards,
     }
 
-    context_pack_id = getattr(args, "context_pack_id", None)
-    if context_pack_id is not None:
-        from src.context_pack import get_pack
-
-        pack = get_pack(session, context_pack_id, class_id)
-        if pack is None:
-            print(f"Error: Context pack {context_pack_id} not found for class {class_id}.")
-            new_quiz.status = "failed"
-            session.commit()
-            return
+    if pack is not None:
         context["context_pack"] = pack.to_dict()
         print(f"   - Context pack: {pack.name} (replaces the lesson-log class context)")
 

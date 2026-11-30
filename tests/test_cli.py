@@ -1728,3 +1728,19 @@ class TestContextPackCommands:
         monkeypatch.setattr("sys.argv", ["main.py", "context-pack", "list", "--class", str(sample_class)])
         main.main()
         assert "Context packs for Test Class: 0" in capsys.readouterr().out
+
+    def test_update_keeps_fields_not_given(self, mock_config, sample_class, capsys):
+        from src.cli.context_pack_commands import handle_context_pack
+
+        handle_context_pack(mock_config, _pack_args("save", sample_class, notes="Keep me"))
+        handle_context_pack(mock_config, _pack_args("save", sample_class, name="Renamed", pack_id=1))
+        handle_context_pack(mock_config, _pack_args("show", sample_class, pack_id=1))
+        out = capsys.readouterr().out
+        assert "Context pack: Renamed (ID: 1)" in out
+        assert "Keep me" in out
+
+    def test_pack_zero_is_not_a_draft(self, mock_config, sample_class, capsys):
+        from src.cli.context_pack_commands import handle_context_pack
+
+        handle_context_pack(mock_config, _pack_args("show", sample_class, pack_id=0))
+        assert "not found for this class" in capsys.readouterr().out

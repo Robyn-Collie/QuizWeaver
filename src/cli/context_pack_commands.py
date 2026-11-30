@@ -10,8 +10,10 @@ from src.context_pack import (
     PIECE_NEEDS,
     PIECE_NOTES,
     PIECE_ORDER,
+    PIECE_STANDARDS,
     ContextPackError,
     delete_pack,
+    describe_standards,
     draft_pack,
     get_pack,
     list_packs,
@@ -95,7 +97,7 @@ def handle_context_pack(config, args):
                 used = ", ".join(u["label"] for u in s["used"]) or "none"
                 print(f"   [{pack.id}] {pack.name}: ~{s['total_tokens']} tokens ({used})")
         elif command == "show":
-            if args.pack_id:
+            if args.pack_id is not None:
                 pack = get_pack(session, args.pack_id, args.class_id)
                 if pack is None:
                     print(f"Error: Context pack {args.pack_id} not found for this class.")
@@ -106,14 +108,22 @@ def handle_context_pack(config, args):
             _print_pack(pack, config)
         elif command == "save":
             codes = parse_codes(args.standards) if args.standards else None
-            pack = draft_pack(session, args.class_id, standard_codes=codes, name=args.name)
-            if args.pack_id:
-                if get_pack(session, args.pack_id, args.class_id) is None:
+            if args.pack_id is not None:
+                # Update: start from the saved pack and change only what was given.
+                pack = get_pack(session, args.pack_id, args.class_id)
+                if pack is None:
                     print(f"Error: Context pack {args.pack_id} not found for this class.")
                     return
-                pack.id = args.pack_id
-            pack.piece(PIECE_NEEDS).text = args.needs or ""
-            pack.piece(PIECE_NOTES).text = args.notes or ""
+                pack.name = args.name
+                if codes is not None:
+                    pack.standard_codes = codes
+                    pack.piece(PIECE_STANDARDS).text = describe_standards(session, codes)
+            else:
+                pack = draft_pack(session, args.class_id, standard_codes=codes, name=args.name)
+            if args.needs is not None:
+                pack.piece(PIECE_NEEDS).text = args.needs
+            if args.notes is not None:
+                pack.piece(PIECE_NOTES).text = args.notes
             for kind in args.exclude:
                 pack.piece(kind).included = False
             try:

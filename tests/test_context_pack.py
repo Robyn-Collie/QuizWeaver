@@ -465,3 +465,68 @@ class TestGeneration:
         session, a, _, config = setup
         plan = generate_lesson_plan(session, a.id, config, topics=["cells"])
         assert plan.generation_metadata is None
+
+
+# --- Cross-vendor review follow-ups -------------------------------------------------------------
+
+
+class TestReviewFixes:
+    def test_standard_codes_are_checked(self, setup):
+        session, a, _, _ = setup
+        pack = _pack(a.id)
+        pack.standard_codes = ["Jordan Pike"]
+        assert any(p.startswith("Standard codes") for p in check_pack(pack, session))
+
+    def test_codes_are_length_capped(self):
+        assert len(parse_codes("x" * 500)[0]) == 40
+
+    def test_describing_words_before_student_still_caught(self, setup):
+        session, a, _, _ = setup
+        problems = check_pack(_pack(a.id, class_needs="One dyslexic student needs audio."), session)
+        assert any(p.startswith("Class needs:") for p in problems)
+
+    def test_unknown_piece_kind_in_stored_data_is_skipped(self):
+        data = _pack(1, grade="Grade: 7").to_dict()
+        data["pieces"].append({"kind": "from_the_future", "text": "x"})
+        assert ContextPack.from_dict(data).piece(PIECE_GRADE).text == "Grade: 7"
+
+    def test_bad_topic_json_does_not_break_draft(self, setup):
+        session, a, _, _ = setup
+        from src.database import LessonLog
+
+        log = session.query(LessonLog).filter_by(class_id=a.id).first()
+        log.topics = "not json"
+        session.commit()
+        assert "not json" in draft_pack(session, a.id).piece(PIECE_TAUGHT).text
+
+    def test_excluded_standards_piece_does_not_set_targets(self, setup):
+        from src.quiz_generator import generate_quiz
+
+        session, a, _, config = setup
+        config["generation"] = {"quiz_title": "Q", "sol_standards": []}
+        pack = draft_pack(session, a.id)
+        pack.piece(PIECE_STANDARDS).included = False
+        saved = save_pack(session, pack)
+        quiz = generate_quiz(session, a.id, config, num_questions=2, context_pack_id=saved.id)
+        assert json.loads(quiz.generation_metadata)["prompt_summary"]["standards"] == []
+
+    def test_pipeline_refuses_pack_from_other_class(self, setup):
+        from src.agents import run_agentic_pipeline
+
+        session, a, b, config = setup
+        with pytest.raises(ValueError, match="different class"):
+            run_agentic_pipeline(config, {"context_pack": _pack(a.id).to_dict()}, class_id=b.id, web_mode=True)
+
+    def test_critic_gets_no_lesson_context_for_empty_pack(self):
+        from src.agents import CriticAgent
+        from src.llm_provider import MockLLMProvider
+
+        seen = []
+
+        class Spy(MockLLMProvider):
+            def _generate(self, parts, json_mode=False):
+                seen.append(parts[0])
+                return super()._generate(parts, json_mode)
+
+        CriticAgent({}, provider=Spy()).critique([{"text": "q"}], "", "", class_context={"pack_text": ""})
+        assert "Class Context" not in seen[0]

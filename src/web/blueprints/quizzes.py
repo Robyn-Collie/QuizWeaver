@@ -684,8 +684,9 @@ def quiz_generate(class_id):
         provider_override = request.form.get("provider", "").strip() or None
 
         # Optional saved context pack (ADR 0004); it must belong to this class
-        context_pack_id = request.form.get("context_pack_id", type=int)
-        if context_pack_id is not None and get_pack(session, context_pack_id, class_id) is None:
+        raw_pack_id = request.form.get("context_pack_id", "").strip()
+        context_pack_id = int(raw_pack_id) if raw_pack_id.isdigit() else None
+        if raw_pack_id and (context_pack_id is None or get_pack(session, context_pack_id, class_id) is None):
             abort(404)
 
         try:

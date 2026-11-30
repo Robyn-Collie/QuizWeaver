@@ -420,8 +420,9 @@ class CriticAgent:
 
         # Build class context section for critic
         class_context_section = ""
-        if class_context and class_context.get("pack_text"):
-            class_context_section = "\n" + class_context["pack_text"] + "\n"
+        if class_context and "pack_text" in class_context:
+            pack_text = class_context["pack_text"]
+            class_context_section = "\n" + pack_text + "\n" if pack_text else ""
         elif class_context:
             lesson_logs = class_context.get("lesson_logs", [])
             assumed_knowledge = class_context.get("assumed_knowledge", {})
@@ -1127,6 +1128,10 @@ def run_agentic_pipeline(config, context, class_id=None, web_mode=False):
     Returns:
         Tuple of (questions, metadata) from the Orchestrator.
     """
+    pack = _context_pack_from(context)
+    if pack is not None and class_id is not None and pack.class_id not in (None, class_id):
+        raise ValueError("The context pack belongs to a different class.")
+
     # Enrich context with class data if class_id provided. A selected context
     # pack already holds the teacher-reviewed class context, so it is not rebuilt.
     if class_id is not None and not context.get("context_pack"):

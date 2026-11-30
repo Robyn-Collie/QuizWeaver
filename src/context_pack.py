@@ -81,6 +81,7 @@ PIECE_SOURCES = {
 MAX_NAME_CHARS = 120
 MAX_PIECE_CHARS = 6000
 MAX_STANDARDS = 12
+MAX_CODE_CHARS = 40
 RECENT_LESSON_DAYS = 30
 DEPTH_LABELS = {1: "introduced", 2: "reinforced", 3: "practiced", 4: "mastered", 5: "expert"}
 
@@ -93,7 +94,8 @@ DEPTH_LABELS = {1: "introduced", 2: "reinforced", 3: "practiced", 4: "mastered",
 _PER_STUDENT_RULES: list[tuple[re.Pattern, str]] = [
     (
         re.compile(
-            r"\b(?:a|an|one|1|this|that|the|my|another|single|certain)\s+"
+            # Up to two describing words in between: "one dyslexic student", "a new ELL learner".
+            r"\b(?:a|an|one|1|this|that|the|my|another|single|certain)\s+(?:[\w-]+\s+){0,2}?"
             r"(?:student|kid|child|learner|pupil|boy|girl)\b(?!s)",
             re.IGNORECASE,
         ),
@@ -240,7 +242,8 @@ class ContextPack:
         return cls(
             name=str(data.get("name") or ""),
             class_id=data.get("class_id"),
-            pieces=[ContextPiece.from_dict(p) for p in data.get("pieces") or []],
+            # Unknown kinds (from a newer schema) are skipped so one stored pack never breaks a list.
+            pieces=[ContextPiece.from_dict(p) for p in data.get("pieces") or [] if p.get("kind") in PIECE_INFO],
             standard_codes=[str(c) for c in data.get("standard_codes") or []],
             id=data.get("id"),
             schema_version=int(data.get("schema_version") or SCHEMA_VERSION),
@@ -257,7 +260,7 @@ def parse_codes(raw: str | list[str] | None) -> list[str]:
     items = raw if isinstance(raw, list) else re.split(r"[,\n]", raw)
     seen: list[str] = []
     for item in items:
-        code = str(item).strip()
+        code = str(item).strip()[:MAX_CODE_CHARS]
         if code and code not in seen:
             seen.append(code)
     return seen[:MAX_STANDARDS]
@@ -316,7 +319,15 @@ def describe_taught(session: Session, class_id: int, days: int = RECENT_LESSON_D
     if recent:
         lines.append(f"Lessons in the last {days} days:")
         for log in recent[:15]:
-            topics = json.loads(log.topics) if isinstance(log.topics, str) else (log.topics or [])
+            topics = log.topics or []
+            if isinstance(topics, str):
+                try:
+                    topics = json.loads(topics)
+                except (json.JSONDecodeError, ValueError):
+                    topics = [topics]
+            if not isinstance(topics, list):
+                topics = []
+            topics = [str(t) for t in topics]
             lines.append(f"- {log.date}: {', '.join(topics) if topics else 'general'}")
     knowledge = get_assumed_knowledge(session, class_id)
     if knowledge:
@@ -445,6 +456,11 @@ def check_pack(pack: ContextPack, session: Session) -> list[str]:
     guard.redact_text(name, found)
     if found.redactions:
         problems.append("Pack name: use a name without student names, contact details or ID numbers.")
+    # Codes are sent too (as quiz targets), so they get the same check.
+    found = RedactionSession()
+    guard.redact_text("\n".join(pack.standard_codes), found)
+    if found.redactions:
+        problems.append("Standard codes: use codes only, without names, contact details or ID numbers.")
     for p in pack.pieces:
         if len(p.text) > MAX_PIECE_CHARS:
             problems.append(f"{p.label}: keep this under {MAX_PIECE_CHARS:,} characters.")
