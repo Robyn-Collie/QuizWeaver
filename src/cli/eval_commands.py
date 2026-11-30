@@ -26,6 +26,8 @@ def register_eval_commands(subparsers):
     run.add_argument("--temperature", type=float, help="Sampling temperature for this run.")
     run.add_argument("--seed", type=int, help="Sampling seed for this run, if the model supports one.")
     run.add_argument("--max-tokens", type=int, help="Output token limit for this run.")
+    run.add_argument("--timeout", type=float, help="Seconds to wait for each model reply (default: llm.timeout_seconds).")
+    run.add_argument("--retries", type=int, help="Retries per failed call (default: llm.num_retries).")
     run.add_argument("--critic", action="store_true", help="Also run the Critic agent as a second stage.")
     run.add_argument("--limit", type=int, help="Only run the first N cases.")
     run.add_argument("--case", action="append", dest="cases", help="Only run this case id (repeatable).")
@@ -96,6 +98,14 @@ def _handle_run(config, args) -> int:
         for k, v in {"temperature": args.temperature, "seed": args.seed, "max_tokens": args.max_tokens}.items()
         if v is not None
     }
+    if args.timeout is not None or args.retries is not None:
+        config = dict(config or {})
+        llm = dict(config.get("llm") or {})
+        if args.timeout is not None:
+            llm["timeout_seconds"] = args.timeout
+        if args.retries is not None:
+            llm["num_retries"] = args.retries
+        config["llm"] = llm
     print(f"Eval {eval_set.label}: {len(eval_set.cases)} cases on route '{args.route}'")
     try:
         result = run_eval(
