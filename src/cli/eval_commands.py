@@ -26,7 +26,9 @@ def register_eval_commands(subparsers):
     run.add_argument("--temperature", type=float, help="Sampling temperature for this run.")
     run.add_argument("--seed", type=int, help="Sampling seed for this run, if the model supports one.")
     run.add_argument("--max-tokens", type=int, help="Output token limit for this run.")
-    run.add_argument("--timeout", type=float, help="Seconds to wait for each model reply (default: llm.timeout_seconds).")
+    run.add_argument(
+        "--timeout", type=float, help="Seconds to wait for each model reply (default: llm.timeout_seconds)."
+    )
     run.add_argument("--retries", type=int, help="Retries per failed call (default: llm.num_retries).")
     run.add_argument("--critic", action="store_true", help="Also run the Critic agent as a second stage.")
     run.add_argument("--limit", type=int, help="Only run the first N cases.")
@@ -42,6 +44,9 @@ def register_eval_commands(subparsers):
     base = sub.add_parser("baseline", help="Make a result file the baseline for its set and route.")
     base.add_argument("result", help="Result file to promote.")
     base.add_argument("--tolerance", type=float, default=store.DEFAULT_TOLERANCE, help="Allowed drop per metric.")
+
+    gate = sub.add_parser("gate", help="Run every set that has a baseline on one route; fail on any regression.")
+    gate.add_argument("--route", default="mock", help="Route whose baselines to check (default: mock).")
 
     sub.add_parser("list", help="List eval sets and stored results.")
 
@@ -82,6 +87,7 @@ def handle_eval(config, args) -> int:
             "run": _handle_run,
             "compare": _handle_compare,
             "baseline": _handle_baseline,
+            "gate": _handle_gate,
             "list": _handle_list,
         }[args.eval_command](config, args)
     except (EvalSetError, ValueError, FileNotFoundError) as exc:
@@ -147,6 +153,9 @@ def _handle_compare(config, args) -> int:
         after = _load_any(args.after)
         print(f"Before: {args.before}\nAfter:  {args.after}\n")
     else:
+        if "set" not in before:
+            print("[FAIL] To compare with a baseline, pass a result file, not the baseline itself.")
+            return 2
         after = before
         before_baseline = store.load_baseline(after["set"]["name"], after["set"]["version"], after["route"]["name"])
         if before_baseline is None:
@@ -182,12 +191,49 @@ def _load_any(path: str) -> dict:
 def _handle_baseline(config, args) -> int:
     result = store.load_result(args.result)
     s = result["set"]
-    if s.get("cases_run") != s.get("cases_total") or result.get("aborted"):
+    if not s.get("cases_run") or s.get("cases_run") != s.get("cases_total") or result.get("aborted"):
         print("[FAIL] Only a complete run can become a baseline.")
         return 1
+    if not (0 <= args.tolerance < 1):  # also rejects NaN
+        print("[FAIL] --tolerance must be at least 0 and below 1.")
+        return 2
     path = store.write_baseline(result, tolerance=args.tolerance, source=_rel(Path(args.result)))
     print(f"[OK] Baseline for {s['name']}@v{s['version']} on {result['route']['name']} written to {_rel(path)}")
     return 0
+
+
+def _handle_gate(config, args) -> int:
+    """Every baselined set on one route. New sets without a baseline fail too."""
+    failed = False
+    baselined = set(store.baselined_sets(args.route))
+    for s in list_sets():
+        if (s["name"], s["latest"]) not in baselined:
+            print(f"[FAIL] {s['name']}@v{s['latest']} has no baseline for route {args.route}.")
+            failed = True
+    from src.llm_provider import ProviderError
+
+    for name, version in sorted(baselined):
+        eval_set = load_set(name, version)
+        print(f"\n{eval_set.label} on {args.route}:")
+        baseline = store.load_baseline(name, version, args.route)
+        try:
+            result = run_eval(config, eval_set, route=args.route, progress=None)
+        except ProviderError as exc:
+            print(f"   [FAIL] {exc.user_message}")
+            failed = True
+            continue
+        if baseline is None:
+            print("   [FAIL] The baseline file disappeared during the run.")
+            failed = True
+            continue
+        outcome = store.gate(result, baseline)
+        _print_gate(outcome)
+        failed = failed or not outcome["passed"]
+    if not baselined:
+        print(f"[FAIL] No baselines for route {args.route}.")
+        failed = True
+    print("\n[FAIL] Eval gate failed." if failed else "\n[PASS] Eval gate passed for every set.")
+    return 1 if failed else 0
 
 
 def _handle_list(config, args) -> int:

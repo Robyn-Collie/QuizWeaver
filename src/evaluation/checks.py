@@ -213,7 +213,7 @@ class CaseScore:
 
 
 def _words(text: str) -> list[str]:
-    return re.findall(r"[a-z][a-z'-]*", text.lower())
+    return re.findall(r"[a-z0-9][a-z0-9'-]*", text.lower())
 
 
 def _content_words(text: str) -> set[str]:
@@ -246,16 +246,15 @@ def _stem(q: dict[str, Any]) -> str:
 
 def check_structure(questions: list[dict], allowed_types: list[str] | None) -> dict[str, Any]:
     """Schema and answer-key validity, using the pipeline's own pre-validation."""
-    teacher_config = {"allowed_types": list(allowed_types)} if allowed_types else None
-    results = pre_validate_questions(questions, teacher_config)
+    # Pre-validation runs without the type allowlist; type compliance is
+    # scored on its own by check_types().
+    results = pre_validate_questions(questions, None)
     n = len(questions)
     schema_ok = 0
     key_ok = 0
     issues: list[str] = []
     for r, q in zip(results, questions):
-        # pre-validation folds the type allowlist into its issues; type
-        # compliance is scored separately, so leave that issue out here.
-        own = [i for i in r["issues"] if "not in allowed types" not in i]
+        own = r["issues"]
         if not own:
             schema_ok += 1
             key_problems = list(r["fact_warnings"]) + _answer_key_problems(q)
@@ -321,8 +320,8 @@ def check_duplicates(questions: list[dict]) -> tuple[float, list[tuple[int, int]
 
 
 def grade_band_top(grade_band: str) -> int | None:
-    """'6-8' -> 8, '9-12' -> 12, '7' -> 7, 'K-2' -> 2."""
-    numbers = re.findall(r"\d+", str(grade_band))
+    """'6-8' -> 8, '9-12' -> 12, '7' -> 7, 'K-2' -> 2, 'K' -> 0."""
+    numbers = re.findall(r"\d+", re.sub(r"\bK\b", "0", str(grade_band), flags=re.IGNORECASE))
     return int(numbers[-1]) if numbers else None
 
 
@@ -334,6 +333,8 @@ def check_reading_level(questions: list[dict], grade_band: str) -> tuple[float, 
         if stem:
             stems.append(stem if stem[-1] in ".?!" else stem + ".")
     top = grade_band_top(grade_band)
+    if not str(grade_band).strip():
+        return (1.0 if stems else 0.0), None  # no band given: nothing to check against
     if not stems or top is None:
         return 0.0, None
     try:
@@ -357,20 +358,20 @@ def check_standard_coverage(
     covered = {}
     for code in standards:
         keywords = [k.lower() for k in coverage_keywords.get(code, [])]
-        covered[code] = any(k in blob for k in keywords)
+        covered[code] = any(re.search(r"\b" + re.escape(k), blob) for k in keywords)
     return sum(covered.values()) / len(standards), covered
 
 
 def _level_number(q: dict[str, Any], framework: str) -> int | None:
-    levels = get_framework(framework) or []
+    levels = get_framework(str(framework).lower()) or []
     numbers = {lvl["number"] for lvl in levels}
     names = {lvl["name"].lower(): lvl["number"] for lvl in levels}
     tagged = q.get("cognitive_framework")
-    if tagged and str(tagged).lower() != framework:
+    if tagged and str(tagged).lower() != str(framework).lower():
         return None
     raw = q.get("cognitive_level_number")
     try:
-        if raw is not None and int(raw) in numbers:
+        if raw is not None and not isinstance(raw, bool) and int(raw) in numbers:
             return int(raw)
     except (TypeError, ValueError):
         pass
@@ -447,7 +448,10 @@ def score_quiz(
     Returns:
         A CaseScore with every metric in DETERMINISTIC_METRICS.
     """
-    questions = [q for q in (questions or []) if isinstance(q, dict)]
+    items = list(questions or [])
+    # Anything that is not a question object stays in the count and fails
+    # every per-question check, rather than silently disappearing.
+    questions = [q if isinstance(q, dict) else {} for q in items]
     structure = check_structure(questions, question_types)
     duplicate_free, duplicate_pairs = check_duplicates(questions)
     reading_ok, reading_grade = check_reading_level(questions, grade_band)
@@ -455,7 +459,7 @@ def score_quiz(
     tag_rate, distribution_match, levels = check_cognitive(questions, cognitive_framework, cognitive_distribution)
 
     metrics = {
-        "parse_ok": 1.0 if questions else 0.0,
+        "parse_ok": 1.0 if any(isinstance(q, dict) for q in items) else 0.0,
         "schema_valid_rate": structure["schema_valid_rate"],
         "answer_key_valid_rate": structure["answer_key_valid_rate"],
         "count_match": check_count(questions, num_questions),

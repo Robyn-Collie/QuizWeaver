@@ -8,6 +8,7 @@ stored with every result as a second guard.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import re
@@ -97,8 +98,19 @@ def list_sets(sets_dir: Path | None = None) -> list[dict[str, Any]]:
     return out
 
 
+def _canonical(value: Any) -> Any:
+    """Plain JSON types with string keys, so dates and int keys hash the same everywhere."""
+    if isinstance(value, dict):
+        return {str(k): _canonical(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_canonical(v) for v in value]
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return value
+    return str(value)
+
+
 def content_hash(data: Any) -> str:
-    canonical = json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    canonical = json.dumps(_canonical(data), sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
 
 
@@ -126,8 +138,9 @@ def load_set(name: str, version: int | None = None, sets_dir: Path | None = None
     path = sets_dir / name / f"v{version}" / "set.yaml"
     with open(path, encoding="utf-8") as f:
         raw = yaml.safe_load(f) or {}
-
-    if raw.get("name") != name or int(raw.get("version", -1)) != version:
+    if not isinstance(raw, dict) or not isinstance(raw.get("cases"), list):
+        raise EvalSetError(f"{path}: expected a mapping with a 'cases' list.")
+    if raw.get("name") != name or str(raw.get("version")) != str(version):
         raise EvalSetError(f"{path}: name/version inside the file must be '{name}' and {version}.")
     defaults = raw.get("defaults") or {}
     standard_set = raw.get("standard_set", "")
@@ -135,7 +148,9 @@ def load_set(name: str, version: int | None = None, sets_dir: Path | None = None
 
     cases = []
     seen = set()
-    for i, c in enumerate(raw.get("cases") or []):
+    for i, c in enumerate(raw["cases"]):
+        if not isinstance(c, dict):
+            raise EvalSetError(f"{path}: case {i} is not a mapping.")
         cid = c.get("id")
         if not cid or cid in seen:
             raise EvalSetError(f"{path}: case {i} has a missing or repeated id.")
@@ -150,7 +165,16 @@ def load_set(name: str, version: int | None = None, sets_dir: Path | None = None
         missing = [code for code in codes if standards and code not in standards]
         if missing:
             raise EvalSetError(f"{path}: case '{cid}' names standards not in {standard_set}: {missing}.")
-        merged = {k: c.get(k, defaults.get(k)) for k in CASE_FIELDS if c.get(k, defaults.get(k)) is not None}
+        keywords = c.get("coverage_keywords") or {}
+        without = [code for code in codes if not keywords.get(code)]
+        if without:
+            raise EvalSetError(f"{path}: case '{cid}' needs coverage_keywords for {without}.")
+        merged = copy.deepcopy(
+            {k: c.get(k, defaults.get(k)) for k in CASE_FIELDS if c.get(k, defaults.get(k)) is not None}
+        )
+        framework = merged.get("cognitive_framework")
+        if framework is not None and str(framework).lower() not in ("blooms", "dok"):
+            raise EvalSetError(f"{path}: case '{cid}' has unknown cognitive_framework '{framework}'.")
         if merged.get("cognitive_distribution"):
             merged["cognitive_distribution"] = {int(k): v for k, v in merged["cognitive_distribution"].items()}
         cases.append(

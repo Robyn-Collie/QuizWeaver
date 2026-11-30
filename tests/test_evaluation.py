@@ -222,6 +222,39 @@ class TestScoreQuiz:
         assert score.metrics["standard_coverage"] == 0.0
         assert score.passed  # coverage is gated for regressions, not a hard failure
 
+    def test_non_question_items_count_as_broken_questions(self):
+        score = score_quiz(good_quiz() + ["garbage"], **EXPECT)
+        assert score.metrics["parse_ok"] == 1.0
+        assert score.metrics["count_match"] == 0.0
+        assert score.metrics["schema_valid_rate"] == 0.8
+        assert not score.passed
+
+    def test_numbers_distinguish_stems(self):
+        quiz = good_quiz()
+        quiz[0] = {**quiz[0], "text": "What is 2 + 2 in the passage?"}
+        quiz[3] = {**quiz[3], "text": "What is 5 + 7 in the passage?"}
+        assert score_quiz(quiz, **EXPECT).metrics["duplicate_free_rate"] == 1.0
+
+    def test_kindergarten_and_missing_bands(self):
+        assert checks.grade_band_top("K") == 0
+        assert score_quiz(good_quiz(), **{**EXPECT, "grade_band": ""}).metrics["reading_level_ok"] == 1.0
+
+    def test_keywords_match_at_word_start(self):
+        quiz = good_quiz()
+        expect = {**EXPECT, "coverage_keywords": {"MS-PS2-2": ["cel"]}}
+        quiz[0] = {**quiz[0], "options": ["Cancel it", "Air", "Heat", "Light"], "correct_answer": "Cancel it"}
+        assert score_quiz(quiz, **expect).metrics["standard_coverage"] == 0.0
+        expect = {**EXPECT, "coverage_keywords": {"MS-PS2-2": ["projectile"]}}
+        assert score_quiz(quiz, **expect).metrics["standard_coverage"] == 1.0
+
+    def test_framework_name_case_and_boolean_levels(self):
+        quiz = good_quiz()
+        quiz[0]["cognitive_framework"] = "Blooms"
+        assert score_quiz(quiz, **{**EXPECT, "cognitive_framework": "BLOOMS"}).metrics["cognitive_tag_rate"] == 1.0
+        quiz[1] = {**quiz[1], "cognitive_level_number": True}
+        quiz[1].pop("cognitive_level")
+        assert score_quiz(quiz, **EXPECT).metrics["cognitive_tag_rate"] == 0.75
+
     def test_hard_metrics_are_a_subset(self):
         assert set(HARD_METRICS) < set(DETERMINISTIC_METRICS)
 
@@ -336,6 +369,43 @@ class TestSetValidation:
         with pytest.raises(EvalSetError, match="name/version"):
             load_set("tiny", sets_dir=tmp_path)
 
+    def test_standards_need_coverage_keywords(self, tmp_path):
+        case = {
+            "id": "x",
+            "standards": ["MS-PS2-2"],
+            "passage": "Text.",
+            "source": {"url": "https://e.org", "licence": "PD"},
+        }
+        write_set(tmp_path, cases=[case])
+        with pytest.raises(EvalSetError, match="coverage_keywords"):
+            load_set("tiny", sets_dir=tmp_path)
+
+    def test_unknown_framework_is_refused(self, tmp_path):
+        write_set(tmp_path)
+        path = tmp_path / "tiny" / "v1" / "set.yaml"
+        path.write_text(path.read_text(encoding="utf-8").replace("blooms", "solo"), encoding="utf-8")
+        with pytest.raises(EvalSetError, match="cognitive_framework"):
+            load_set("tiny", sets_dir=tmp_path)
+
+    def test_non_mapping_file_is_refused(self, tmp_path):
+        folder = tmp_path / "tiny" / "v1"
+        folder.mkdir(parents=True)
+        (folder / "set.yaml").write_text("- just\n- a list\n", encoding="utf-8")
+        with pytest.raises(EvalSetError, match="mapping"):
+            load_set("tiny", sets_dir=tmp_path)
+
+    def test_dates_and_int_keys_hash(self, tmp_path):
+        import datetime
+
+        assert content_hash({"created": datetime.date(2026, 11, 30), "d": {1: 1}})
+        write_set(tmp_path, created=datetime.date(2026, 11, 30))
+        assert load_set("tiny", sets_dir=tmp_path).content_hash
+
+    def test_cases_do_not_share_default_lists(self, tmp_path):
+        cases = [{"id": i, "passage": "Text.", "source": {"url": "https://e.org", "licence": "PD"}} for i in "ab"]
+        s = load_set("tiny", sets_dir=write_set(tmp_path, cases=cases))
+        assert s.cases[0].question_types is not s.cases[1].question_types
+
     def test_latest_version_is_default(self, tmp_path):
         write_set(tmp_path, version=1)
         write_set(tmp_path, version=2)
@@ -372,6 +442,11 @@ class TestBuildConfig:
         cfg = build_config({}, "local-ollama", model="anthropic/claude-sonnet")
         with pytest.raises(ValueError, match="cannot be tagged local"):
             get_provider(cfg, web_mode=True, task="evaluation")
+
+    def test_settings_cannot_change_policy_or_address(self):
+        for bad in ({"policy": "local"}, {"api_base": "https://elsewhere.example"}, {"model": "x"}):
+            with pytest.raises(ValueError, match="not allowed"):
+                build_config({}, "cloud-gemini-flash", settings=bad)
 
     def test_mock_route_takes_no_overrides(self):
         with pytest.raises(ValueError):
@@ -411,7 +486,7 @@ class TestRunner:
         assert r["route"]["name"] == "mock"
         assert r["task"] == "evaluation"
         assert r["prompt_version"]["hash"] == prompt_version()["hash"]
-        assert "generator_prompt.txt" in r["prompt_version"]["files"]
+        assert "prompts/generator_prompt.txt" in r["prompt_version"]["files"]
         assert set(r["metrics"]) == set(DETERMINISTIC_METRICS)
 
     def test_case_filter(self):
@@ -419,6 +494,17 @@ class TestRunner:
         assert [c["id"] for c in r["cases"]] == ["dickinson-hope"]
         with pytest.raises(ValueError, match="Unknown case"):
             run_eval(CONFIG, load_set("ela-literature-6-8"), route="mock", case_ids=["nope"], progress=None)
+
+    def test_limit_must_be_positive(self):
+        with pytest.raises(ValueError, match="at least 1"):
+            run_eval(CONFIG, load_set("ela-literature-6-8"), route="mock", limit=0, progress=None)
+
+    def test_unparseable_reply_is_kept_for_review(self, tmp_path, fake_litellm):
+        fake_litellm.reply = "Sorry, I cannot help with that."
+        s = load_set("tiny", sets_dir=write_set(tmp_path))
+        r = run_eval(CONFIG, s, route="local-ollama", progress=None)
+        assert r["cases"][0]["questions"] == []
+        assert r["cases"][0]["reply_preview"].startswith("Sorry")
 
     def test_local_route_goes_through_gateway_with_evaluation_task(self, tmp_path, fake_litellm):
         fake_litellm.reply = json.dumps(good_quiz())
@@ -520,6 +606,13 @@ class TestCriticStage:
         assert r["metrics"]["critic_question_pass_rate"] == 1.0
         assert r["metrics"]["final_pass"] == 1.0
 
+    def test_cases_without_valid_questions_count_against_the_critic(self, tmp_path, monkeypatch):
+        r, fake = self.run(tmp_path, monkeypatch, [{"type": "mc"}], "PASS")
+        assert len(fake.calls) == 1  # the critic had nothing to review
+        assert r["cases"][0]["critic"]["status"] == "SKIPPED"
+        assert r["metrics"]["critic_question_pass_rate"] == 0.0
+        assert r["metrics"]["final_pass"] == 0.0
+
     def test_critic_metrics_are_not_gated(self, tmp_path, monkeypatch):
         r, _ = self.run(tmp_path, monkeypatch, good_quiz(), "PASS")
         baseline = store.make_baseline(r)
@@ -607,6 +700,35 @@ class TestGate:
         outcome = store.gate(changed, self.baseline)
         assert outcome["passed"]
         assert outcome["notes"]
+
+    def test_case_errors_fail_the_gate(self):
+        broken = json.loads(json.dumps(self.result))
+        broken["cases"][0]["error"] = "connection refused"
+        outcome = store.gate(broken, self.baseline)
+        assert not outcome["passed"]
+        assert any("failed to run" in p for p in outcome["problems"])
+
+    def test_baseline_missing_a_metric_fails(self):
+        thin = json.loads(json.dumps(self.baseline))
+        del thin["metrics"]["grounding_rate"]
+        assert not store.gate(self.result, thin)["passed"]
+        thin["metrics"] = {}
+        assert not store.gate(self.result, thin)["passed"]
+
+    def test_non_numbers_fail(self):
+        odd = json.loads(json.dumps(self.result))
+        odd["metrics"]["parse_ok"] = float("nan")
+        assert not store.gate(odd, self.baseline)["passed"]
+
+    def test_partial_runs_cannot_become_baselines(self):
+        with pytest.raises(ValueError, match="complete run"):
+            store.make_baseline(mock_result(limit=2))
+
+    def test_baselined_sets_and_safe_names(self):
+        assert ("ms-science-classic-texts", 1) in store.baselined_sets("mock")
+        assert store._slug("..") == "unnamed"
+        assert store._slug("../../etc") == "etc"
+        assert store._slug("qwen3.8:27b") == "qwen3.8-27b"
 
     def test_compare_metrics_rows(self):
         rows = store.compare_metrics({"parse_ok": 0.5}, {"parse_ok": 1.0, "extra": 0.2})

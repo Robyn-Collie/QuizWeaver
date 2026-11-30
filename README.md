@@ -118,6 +118,12 @@ QuizWeaver is built on research-backed principles for responsible use of languag
 - **Per-teacher budgets** -- Each teacher can have a monthly cap; spending is recorded locally per request, and cloud calls stop at the cap while Mock and local models keep working
 - **Pinned and hash-checked** -- LiteLLM is pinned to an exact, vetted release and installed from a hash-locked file. See [ADR 0002](docs/adr/0002-model-gateway.md)
 
+### Evaluation Harness
+- **Fixed, public-domain test sets** -- Versioned eval sets pair short public-domain passages (Faraday, Newton, Darwin, Frost, Dickinson, the Constitution, Lincoln, ...) with NGSS or Common Core standards and the properties a good quiz should have. No student data, ever
+- **Deterministic first, critic second** -- Rule-based checks score every quiz: valid structure and answer keys, question count and types, duplicates, reading level, standard coverage, Bloom's/DOK distribution and grounding in the passage. The Critic agent is an optional second opinion that can only lower a result
+- **Compare models and prompts** -- `python main.py eval run --set <name> --route <route>` stores a result per set version, route, model, prompt version and date; `eval compare` shows what changed
+- **Regression gate** -- Committed Mock baselines and a CI workflow fail a pull request when any quality metric drops. See [docs/EVALUATION.md](docs/EVALUATION.md) and [ADR 0005](docs/adr/0005-evaluation-harness.md)
+
 ### AI Literacy & Transparency (Glass Box)
 - **Prompt Summary** -- After generation, teachers can see exactly what prompt was sent to the language model and what context was included
 - **Critic Feedback** -- When the quality critic rejects questions, rejection reasons are shown so teachers understand why
@@ -363,6 +369,18 @@ QuizWeaver/
 3. **Test-Driven Development** -- Write tests before implementation
 4. **Local-First** -- SQLite + file-based config, no cloud dependencies
 5. **Teacher-in-Control** -- All LLM outputs are drafts requiring teacher approval
+
+### Evaluating Quiz Quality
+
+```bash
+python main.py eval list                                   # eval sets and stored results
+python main.py eval run --set ms-science-classic-texts     # Mock, free, repeatable
+python main.py eval run --set ela-literature-6-8 --route local-ollama --model ollama_chat/qwen3:8b
+python main.py eval run --set ela-literature-6-8 --gate    # fail if worse than the baseline
+python main.py eval compare evals/results/<one>.json evals/results/<other>.json
+```
+
+See [docs/EVALUATION.md](docs/EVALUATION.md) for adding a set and refreshing a baseline.
 
 ### Database
 

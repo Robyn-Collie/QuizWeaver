@@ -18,16 +18,16 @@
   },
   "task": "evaluation",
   "prompt_version": {
-    "hash": "7f49db0be9f8",
+    "hash": "e91efda02825",
     "files": {
-      "critic_prompt.txt": "555dbec9557a",
-      "generator_prompt.txt": "b13c634952ce"
+      "prompts/critic_prompt.txt": "555dbec9557a",
+      "prompts/generator_prompt.txt": "b13c634952ce"
     }
   },
   "critic_stage": false,
-  "code_commit": "3d79316",
-  "started_at": "2026-11-30T19:10:49+00:00",
-  "finished_at": "2026-11-30T19:10:49+00:00",
+  "code_commit": "c38da3a",
+  "started_at": "2026-11-30T19:38:47+00:00",
+  "finished_at": "2026-11-30T19:38:47+00:00",
   "runtime_seconds": 0.1,
   "aborted": null,
   "metrics": {

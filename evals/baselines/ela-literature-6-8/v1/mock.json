@@ -4,9 +4,9 @@
   "set_hash": "f12039c014f64229",
   "route": "mock",
   "model": "mock",
-  "prompt_version": "7f49db0be9f8",
+  "prompt_version": "e91efda02825",
   "created": "2026-11-30",
-  "source_result": "evals/results/ela-literature-6-8/v1/mock/2026-11-30_7f49db0b.json",
+  "source_result": "evals/results/ela-literature-6-8/v1/mock/2026-11-30_e91efda0.json",
   "tolerance": 0.05,
   "tolerance_rule": "The gate fails if any metric falls more than `tolerance` below its baseline value.",
   "metrics": {

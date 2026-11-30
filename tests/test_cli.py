@@ -1744,3 +1744,36 @@ class TestEvalCommands:
         assert fake_litellm.last["timeout"] == 33.0
         assert fake_litellm.last["num_retries"] == 0
         assert fake_litellm.last["temperature"] == 0.1
+
+    def test_gate_command_runs_every_baselined_set(self, mock_config, capsys):
+        from src.cli.eval_commands import handle_eval
+
+        assert handle_eval(mock_config, _eval_args("gate")) == 0
+        out = capsys.readouterr().out
+        assert "ms-science-classic-texts@v1 on mock" in out
+        assert "[PASS] Eval gate passed for every set." in out
+
+    def test_gate_command_fails_for_set_without_baseline(self, mock_config, tmp_path, capsys, monkeypatch):
+        from src.cli.eval_commands import handle_eval
+        from src.evaluation import results as store
+
+        monkeypatch.setattr(store, "BASELINES_DIR", tmp_path)
+        assert handle_eval(mock_config, _eval_args("gate")) == 1
+        assert "has no baseline" in capsys.readouterr().out
+
+    def test_compare_refuses_a_lone_baseline_file(self, mock_config, capsys):
+        from src.cli.eval_commands import handle_eval
+        from src.evaluation import results as store
+
+        path = store.baseline_path("ela-literature-6-8", 1, "mock")
+        assert handle_eval(mock_config, _eval_args("compare", str(path))) == 2
+        assert "pass a result file" in capsys.readouterr().out
+
+    def test_baseline_tolerance_is_checked(self, mock_config, tmp_path, capsys):
+        from src.cli.eval_commands import handle_eval
+
+        out_file = tmp_path / "run.json"
+        handle_eval(mock_config, _eval_args("run", "--set", "ela-literature-6-8", "--out", str(out_file)))
+        for bad in ("2", "-0.1", "nan"):
+            assert handle_eval(mock_config, _eval_args("baseline", str(out_file), "--tolerance", bad)) == 2
+        assert "--tolerance must be" in capsys.readouterr().out

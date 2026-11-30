@@ -49,7 +49,8 @@ def prompt_version(prompts_dir: Path | None = None) -> dict[str, Any]:
         paths.append(guidelines)
     for path in paths:
         text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
-        files[path.name] = hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+        key = path.relative_to(prompts_dir.parent).as_posix()
+        files[key] = hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
     combined = hashlib.sha256("".join(f"{k}:{v};" for k, v in sorted(files.items())).encode()).hexdigest()[:12]
     return {"hash": combined, "files": files}
 
@@ -68,8 +69,14 @@ def build_config(
     route's data-policy tag is kept, and Route validation still refuses a
     cloud model tagged local.
     """
-    from src.model_gateway import available_routes
+    from src.model_gateway import ALLOWED_ROUTE_SETTINGS, available_routes
 
+    unknown = set(settings or {}) - ALLOWED_ROUTE_SETTINGS
+    if unknown:
+        raise ValueError(
+            f"Settings not allowed for a route: {', '.join(sorted(unknown))}. "
+            f"Allowed: {', '.join(sorted(ALLOWED_ROUTE_SETTINGS))}."
+        )
     cfg = copy.deepcopy(base_config or {})
     llm = dict(cfg.get("llm") or {})
     if route == "mock":
@@ -86,13 +93,13 @@ def build_config(
     if model or settings:
         base = routes[route]
         data = {
+            **base.extra,
+            **(settings or {}),
             "model": model or base.model,
             "policy": base.policy,
             "label": base.label,
             **({"api_base": base.api_base} if base.api_base else {}),
             **({"api_key_env": base.api_key_env} if base.api_key_env else {}),
-            **base.extra,
-            **(settings or {}),
         }
         llm["routes"] = {**(llm.get("routes") or {}), route: data}
     cfg["llm"] = llm
@@ -138,10 +145,11 @@ def _mean(values: list[float]) -> float:
 def aggregate(case_results: list[dict[str, Any]]) -> dict[str, float]:
     """Mean of each metric over all cases (failed cases count as zeros)."""
     out = {m: _mean([c["metrics"].get(m, 0.0) for c in case_results]) for m in DETERMINISTIC_METRICS}
-    critic = [c["critic"] for c in case_results if c.get("critic")]
-    if critic:
-        out["critic_question_pass_rate"] = _mean([c["question_pass_rate"] for c in critic])
-        out["final_pass"] = _mean([c["final_pass"] for c in case_results])
+    if any("critic" in c for c in case_results):
+        out["critic_question_pass_rate"] = _mean(
+            [(c.get("critic") or {}).get("question_pass_rate", 0.0) for c in case_results]
+        )
+        out["final_pass"] = _mean([c.get("final_pass", 0.0) for c in case_results])
     return out
 
 
@@ -203,7 +211,9 @@ def run_eval(
         if unknown:
             raise ValueError(f"Unknown case id(s) in {eval_set.label}: {', '.join(sorted(unknown))}.")
         cases = [c for c in cases if c.id in wanted]
-    if limit:
+    if limit is not None:
+        if limit < 1:
+            raise ValueError("--limit must be at least 1.")
         cases = cases[:limit]
 
     started = datetime.now(timezone.utc)
@@ -270,7 +280,7 @@ def _run_cases(cases, eval_set, generator, critic_agent, guidelines, is_mock, re
         except ProviderError as exc:
             error = exc.user_message
             consecutive_errors += 1
-        except Exception as exc:  # a malformed reply must not stop the whole run
+        except Exception as exc:  # unexpected failure: record it and move on to the next case
             error = f"{type(exc).__name__}: {exc}"
             consecutive_errors += 1
 
@@ -296,7 +306,7 @@ def _run_cases(cases, eval_set, generator, critic_agent, guidelines, is_mock, re
         }
 
         if critic_agent is not None:
-            record["critic"] = None
+            record["critic"] = {"status": "SKIPPED", "question_pass_rate": 0.0, "reason": "no valid questions"}
             record["final_pass"] = 0.0
             valid = [
                 questions[r["index"]]
@@ -315,7 +325,9 @@ def _run_cases(cases, eval_set, generator, critic_agent, guidelines, is_mock, re
                             "difficulty": case.difficulty,
                         },
                     )
-                    passed = len(verdict.get("passed_indices", []))
+                    passed = len(
+                        {i for i in verdict.get("passed_indices", []) if isinstance(i, int) and 0 <= i < len(valid)}
+                    )
                     record["critic"] = {
                         "status": verdict.get("status"),
                         "question_pass_rate": round(passed / len(valid), 4),
@@ -324,8 +336,9 @@ def _run_cases(cases, eval_set, generator, critic_agent, guidelines, is_mock, re
                     }
                     # The critic can only take a pass away, never grant one.
                     record["final_pass"] = 1.0 if score.passed and verdict.get("status") == "APPROVED" else 0.0
-                except ProviderError as exc:
-                    record["critic"] = {"status": "ERROR", "question_pass_rate": 0.0, "error": exc.user_message}
+                except Exception as exc:
+                    message = exc.user_message if isinstance(exc, ProviderError) else f"{type(exc).__name__}: {exc}"
+                    record["critic"] = {"status": "ERROR", "question_pass_rate": 0.0, "error": message}
 
         calls = get_api_audit_log()[audit_start:]
         record["usage"] = {
@@ -336,6 +349,8 @@ def _run_cases(cases, eval_set, generator, critic_agent, guidelines, is_mock, re
         record["seconds"] = round(time.time() - case_t0, 2)
         record["privacy_redactions"] = summarize_redactions(get_redaction_log()[redaction_start:])
         record["questions"] = questions
+        if not questions and calls:
+            record["reply_preview"] = calls[0].get("response_preview", "")
         results.append(record)
 
         status = "PASS" if score.passed else "FAIL"

@@ -15,6 +15,7 @@ Why files and not a database table: see docs/adr/0005-evaluation-harness.md.
 from __future__ import annotations
 
 import json
+import math
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -33,7 +34,10 @@ DEFAULT_TOLERANCE = 0.05
 
 
 def _slug(text: str) -> str:
-    return re.sub(r"[^A-Za-z0-9.]+", "-", text).strip("-").lower()[:60]
+    """A safe file or folder name: letters, digits, single dots and dashes."""
+    slug = re.sub(r"[^A-Za-z0-9.]+", "-", str(text))
+    slug = re.sub(r"\.{2,}", ".", slug).strip("-.").lower()[:60].strip("-.")
+    return slug or "unnamed"
 
 
 def result_path(result: dict[str, Any], results_dir: Path | None = None) -> Path:
@@ -82,7 +86,10 @@ def baseline_path(set_name: str, version: int, route: str, baselines_dir: Path |
 
 
 def make_baseline(result: dict[str, Any], tolerance: float = DEFAULT_TOLERANCE, source: str | None = None) -> dict:
-    """The deterministic metrics of *result*, as a baseline record."""
+    """The deterministic metrics of *result*, as a baseline record. Only a complete run qualifies."""
+    s = result["set"]
+    if result.get("aborted") or not s.get("cases_run") or s.get("cases_run") != s.get("cases_total"):
+        raise ValueError("Only a complete run can become a baseline.")
     return {
         "set": result["set"]["name"],
         "version": result["set"]["version"],
@@ -110,6 +117,17 @@ def write_baseline(
         json.dump(make_baseline(result, tolerance, source), f, indent=2)
         f.write("\n")
     return path
+
+
+def baselined_sets(route: str, baselines_dir: Path | None = None) -> list[tuple[str, int]]:
+    """(set name, version) for every committed baseline on *route*."""
+    root = baselines_dir or BASELINES_DIR
+    found = []
+    for path in sorted(root.glob(f"*/v*/{_slug(route)}.json")) if root.exists() else []:
+        m = re.fullmatch(r"v(\d+)", path.parent.name)
+        if m:
+            found.append((path.parent.parent.name, int(m.group(1))))
+    return found
 
 
 def load_baseline(set_name: str, version: int, route: str, baselines_dir: Path | None = None) -> dict | None:
@@ -151,7 +169,7 @@ def gate(result: dict[str, Any], baseline: dict[str, Any]) -> dict[str, Any]:
         )
     if s["hash"] != baseline.get("set_hash"):
         problems.append("The eval set's content changed since the baseline. Publish a new set version instead.")
-    if s.get("cases_run") != s.get("cases_total"):
+    if not s.get("cases_run") or s.get("cases_run") != s.get("cases_total"):
         problems.append(f"Only {s.get('cases_run')} of {s.get('cases_total')} cases ran; the gate needs a full run.")
     if result.get("aborted"):
         problems.append(result["aborted"])
@@ -162,10 +180,18 @@ def gate(result: dict[str, Any], baseline: dict[str, Any]) -> dict[str, Any]:
             f"Prompts changed since the baseline ({baseline.get('prompt_version')} -> "
             f"{result['prompt_version']['hash']}). If the new scores are intended, refresh the baseline."
         )
-    for m, base_value in baseline["metrics"].items():
+    errors = [c["id"] for c in result.get("cases", []) if c.get("error")]
+    if errors:
+        problems.append(f"{len(errors)} case(s) failed to run: {', '.join(errors[:5])}.")
+    missing = [m for m in DETERMINISTIC_METRICS if m not in baseline.get("metrics", {})]
+    if missing:
+        problems.append(f"The baseline has no value for {', '.join(missing)}. Refresh the baseline.")
+    for m, base_value in baseline.get("metrics", {}).items():
         current = result["metrics"].get(m)
         if current is None:
             problems.append(f"Metric {m} is missing from the run.")
+        elif not all(isinstance(v, (int, float)) and math.isfinite(v) for v in (base_value, current)):
+            problems.append(f"Metric {m} is not a number ({base_value!r} vs {current!r}).")
         elif base_value - current > tolerance + 1e-9:
             regressions.append(
                 {"metric": m, "baseline": base_value, "current": current, "drop": round(base_value - current, 4)}
