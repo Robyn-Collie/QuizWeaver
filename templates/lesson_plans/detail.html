@@ -63,6 +63,19 @@
     {% endfor %}
 </div>
 
+{% if context_pack_used %}
+<details class="glass-box-section" id="context-pack-used">
+    <summary><strong>Context pack used</strong> <span class="glass-box-badge">Glass Box</span></summary>
+    <div class="glass-box-content">
+        <p><strong>{{ context_pack_used.name }}</strong> (~{{ "{:,}".format(context_pack_used.total_tokens) }} tokens)</p>
+        <ul class="glass-box-params">
+            {% for p in context_pack_used.used %}<li><strong>{{ p.label }}</strong>: ~{{ p.tokens }} tokens</li>{% endfor %}
+        </ul>
+        {% if context_pack_used.excluded %}<p class="text-muted">Not sent: {{ context_pack_used.excluded|join(', ') }}</p>{% endif %}
+    </div>
+</details>
+{% endif %}
+
 <div class="section-actions" style="margin-top: 2rem;">
     <a href="/generate?lesson_plan_id={{ lesson_plan.id }}" class="btn btn-primary">Generate Quiz from This Plan</a>
     <a href="/lesson-plans" class="btn btn-secondary">Back to Lesson Plans</a>

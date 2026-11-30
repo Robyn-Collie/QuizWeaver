@@ -107,6 +107,16 @@ _PER_STUDENT_RULES: list[tuple[re.Pattern, str]] = [
     (re.compile(r"\b[Ss]tudent\s+(?:#?\d+|[A-Z]{1,2})\b"), "labels an individual student"),
 ]
 
+# What a guard category means, as a noun for "remove ... before saving".
+_FOUND_NOUNS = {
+    "roster_name": "student names from a class roster",
+    "email": "email addresses",
+    "address": "street addresses",
+    "phone": "phone numbers",
+    "id_number": "ID numbers",
+    "never_send": "terms on your never-send list",
+}
+
 AGGREGATE_HINT = (
     'Describe the class as a group, e.g. "About a third are English learners" or "Several students use read-aloud".'
 )
@@ -441,7 +451,7 @@ def check_pack(pack: ContextPack, session: Session) -> list[str]:
         found = RedactionSession()
         guard.redact_text(p.text, found)
         if found.redactions:
-            reasons = sorted({r.reason.lower() for r in found.redactions})
+            reasons = sorted({_FOUND_NOUNS.get(r.category, "sensitive values") for r in found.redactions})
             problems.append(
                 f"{p.label}: remove {', '.join(reasons)} before saving. Packs are stored and reused, "
                 "so they must not hold names, contact details or ID numbers."

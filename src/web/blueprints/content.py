@@ -18,6 +18,7 @@ from flask import (
 )
 
 from src.classroom import get_class, list_classes
+from src.context_pack import get_pack, list_packs
 from src.database import Question, Quiz, Rubric, RubricCriterion
 from src.llm_provider import ProviderError, get_provider_info
 from src.rubric_export import export_rubric_csv, export_rubric_docx, export_rubric_pdf
@@ -588,6 +589,7 @@ def lesson_plan_generate():
     classes = list_classes(session)
     providers = get_provider_info(config)
     current_provider = config.get("llm", {}).get("provider", "mock")
+    packs_by_class = {cls["id"]: list_packs(session, cls["id"]) for cls in classes}
 
     # Pre-fill from query params (e.g., from quiz or lesson context)
     prefill_topics = request.args.get("topics", "")
@@ -605,12 +607,27 @@ def lesson_plan_generate():
         if not class_id:
             return render_template(
                 "lesson_plans/generate.html",
+                context_packs_by_class=packs_by_class,
                 classes=classes,
                 providers=providers,
                 current_provider=current_provider,
                 prefill_topics=topics_str,
                 prefill_standards=standards_str,
                 error="Please select a class.",
+            ), 400
+
+        # Optional saved context pack (ADR 0004); it must belong to the chosen class
+        context_pack_id = request.form.get("context_pack_id", type=int)
+        if context_pack_id is not None and get_pack(session, context_pack_id, class_id) is None:
+            return render_template(
+                "lesson_plans/generate.html",
+                context_packs_by_class=packs_by_class,
+                classes=classes,
+                providers=providers,
+                current_provider=current_provider,
+                prefill_topics=topics_str,
+                prefill_standards=standards_str,
+                error="That context pack belongs to a different class.",
             ), 400
 
         topics = [t.strip() for t in topics_str.split(",") if t.strip()] if topics_str else None
@@ -628,6 +645,7 @@ def lesson_plan_generate():
                 duration_minutes=duration,
                 grade_level=grade_level,
                 provider_name=provider_override,
+                context_pack_id=context_pack_id,
             )
         except ProviderError as pe:
             plan = None
@@ -649,6 +667,7 @@ def lesson_plan_generate():
             last_lp_provider = config.get("last_provider", {}).get("lesson_plan", "")
             return render_template(
                 "lesson_plans/generate.html",
+                context_packs_by_class=packs_by_class,
                 classes=classes,
                 providers=providers,
                 current_provider=current_provider,
@@ -661,6 +680,7 @@ def lesson_plan_generate():
     last_lp_provider = config.get("last_provider", {}).get("lesson_plan", "")
     return render_template(
         "lesson_plans/generate.html",
+        context_packs_by_class=packs_by_class,
         classes=classes,
         providers=providers,
         current_provider=current_provider,
@@ -720,7 +740,17 @@ def lesson_plan_detail(plan_id):
         standards=standards,
         section_labels=SECTION_LABELS,
         success_msg="Section saved successfully." if success_msg else None,
+        context_pack_used=_context_pack_used(plan),
     )
+
+
+def _context_pack_used(plan):
+    """The Glass Box summary of the context pack a lesson plan used, if any."""
+    try:
+        meta = json.loads(plan.generation_metadata or "{}")
+    except (json.JSONDecodeError, ValueError, TypeError):
+        return None
+    return meta.get("context_pack") if isinstance(meta, dict) else None
 
 
 @content_bp.route("/lesson-plans/<int:plan_id>/edit", methods=["POST"])
