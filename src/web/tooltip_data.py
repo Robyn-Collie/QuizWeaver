@@ -21,7 +21,8 @@ AI_TOOLTIPS = {
     ),
     "generation_data": (
         "The AI receives your lesson summaries, topics, and standards to generate questions. "
-        "No student names or personal data is sent."
+        "Before anything is sent, the privacy guard swaps roster names, emails, phone numbers, "
+        "ID numbers and addresses for placeholders such as 'Student A'."
     ),
     # Quiz detail / review page
     "review_reminder": (
@@ -44,7 +45,8 @@ AI_TOOLTIPS = {
     # Lesson logging
     "lesson_privacy": (
         "Lesson content you enter here may be sent to your AI provider during quiz generation. "
-        "Never include student names or personally identifiable information."
+        "The privacy guard removes names on your class rosters and other personal details first, "
+        "but it is a safety net: leave student details out of lesson notes when you can."
     ),
     # Lesson logging value
     "lesson_logging_value": (

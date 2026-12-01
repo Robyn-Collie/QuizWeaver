@@ -147,6 +147,16 @@ def check_if_migration_needed(db_path):
         cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='standard_excerpts'")
         standard_excerpts_exists = cursor.fetchone() is not None
 
+        # Check privacy guard tables (migration 014)
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='roster_entries'")
+        roster_exists = cursor.fetchone() is not None
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='never_send_terms'")
+        never_send_exists = cursor.fetchone() is not None
+
+        # Check gateway usage ledger (migration 015)
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='gateway_usage'")
+        gateway_usage_exists = cursor.fetchone() is not None
+
         conn.close()
 
         return (
@@ -160,6 +170,9 @@ def check_if_migration_needed(db_path):
             or not pacing_guides_exists
             or not source_documents_exists
             or not standard_excerpts_exists
+            or not roster_exists
+            or not never_send_exists
+            or not gateway_usage_exists
         )
     except Exception as e:
         print(f"Error checking migration status: {e}")

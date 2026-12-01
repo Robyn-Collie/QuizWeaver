@@ -28,7 +28,7 @@ def ingest_content(session, config):
             if "llm" not in ingest_config:
                 ingest_config["llm"] = {}
             ingest_config["llm"]["provider"] = "gemini-pro"
-            llm_provider = get_provider(ingest_config)
+            llm_provider = get_provider(ingest_config, task="ingestion")
         except Exception as e:
             print(f"Failed to initialize multimodal provider: {e}. Falling back to standard ingestion.")
             ingestion_mode = "standard"

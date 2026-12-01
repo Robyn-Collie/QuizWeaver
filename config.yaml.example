@@ -10,5 +10,17 @@ paths:
   database_file: quiz_warehouse.db
 llm:
   provider: mock
+  # Or pick a named route from model_routes.yaml (each is tagged local,
+  # zero-retention or standard):
+  # route: local-ollama
+  # timeout_seconds: 120
+  # num_retries: 2
+
+# --- Model gateway (see docs/adr/0002-model-gateway.md) ---
+# gateway:
+#   default_monthly_cap_usd: 5      # per teacher; local and Mock are always free
+#   teacher_caps: {"3": 10}         # by user id
+#   task_policies:                  # tighten a request type; loosening is ignored
+#     reteach: zero-retention
 generation:
   default_grade_level: 7th Grade

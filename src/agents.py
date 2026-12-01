@@ -10,6 +10,7 @@ from src.critic_validation import pre_validate_questions
 from src.database import Class, get_engine, get_session
 from src.lesson_tracker import get_assumed_knowledge, get_recent_lessons
 from src.llm_provider import PROVIDER_MOCK, get_api_audit_log, get_provider
+from src.privacy_guard import get_redaction_log, summarize_redactions
 
 logger = logging.getLogger(__name__)
 
@@ -110,7 +111,7 @@ class GeneratorAgent:
                      via get_provider (which may trigger an approval prompt).
         """
         self.config = config
-        self.provider = provider or get_provider(config)
+        self.provider = provider or get_provider(config, task="quiz_generation")
         self.base_prompt = load_prompt("generator_prompt.txt")
 
     def generate(self, context: Dict[str, Any], feedback: Optional[str] = None) -> List[Dict[str, Any]]:
@@ -374,7 +375,7 @@ class CriticAgent:
                      via get_provider (which may trigger an approval prompt).
         """
         self.config = config
-        self.provider = provider or get_provider(config)
+        self.provider = provider or get_provider(config, task="critic")
         self.base_prompt = load_prompt("critic_prompt.txt")
 
     def critique(
@@ -560,7 +561,7 @@ class Orchestrator:
         """
         self.config = config
         # Create generator provider
-        provider = get_provider(config, web_mode=web_mode)
+        provider = get_provider(config, web_mode=web_mode, task="quiz_generation")
         self.generator = GeneratorAgent(config, provider=provider)
 
         # Build critic config — may use a separate provider
@@ -839,6 +840,7 @@ class Orchestrator:
             "topics_from_lessons": unique_topics[:20],
             "user_provided_content": context.get("user_provided_content", False),
             "question_types": context.get("question_types", []),
+            "privacy_redactions": summarize_redactions(get_redaction_log()[getattr(self, "_redaction_start", 0) :]),
         }
 
         provider_name = self.config.get("llm", {}).get("provider", "unknown")

@@ -24,7 +24,7 @@ if %ERRORLEVEL% neq 0 (
     echo.
     echo  To install Python:
     echo    1. Go to https://www.python.org/downloads/
-    echo    2. Download Python 3.9 or newer
+    echo    2. Download Python 3.10 or newer
     echo    3. IMPORTANT: Check "Add Python to PATH" during installation
     echo    4. Restart your computer, then try again.
     echo.
@@ -32,7 +32,7 @@ if %ERRORLEVEL% neq 0 (
     exit /b 1
 )
 
-REM --- Check Python version (need 3.9+) ---
+REM --- Check Python version (need 3.10+) ---
 for /f "tokens=2 delims= " %%v in ('python --version 2^>^&1') do set PYVER=%%v
 echo  [OK] Found Python %PYVER%
 
@@ -55,11 +55,11 @@ if not exist ".deps_installed" (
     echo.
     echo  Installing dependencies ^(first run only, may take a minute^)...
     echo.
-    python -m pip install -r requirements.txt --quiet
+    python -m pip install --require-hashes -r requirements.lock --quiet
     if !ERRORLEVEL! neq 0 (
         echo.
         echo  [FAIL] Could not install dependencies.
-        echo  Try running: python -m pip install -r requirements.txt
+        echo  Try running: python -m pip install --require-hashes -r requirements.lock
         echo.
         pause
         exit /b 1

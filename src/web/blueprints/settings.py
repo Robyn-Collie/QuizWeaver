@@ -16,9 +16,9 @@ from flask import (
 )
 from werkzeug.utils import secure_filename
 
-logger = logging.getLogger(__name__)
-
 from src.llm_provider import ProviderError, get_provider, get_provider_info
+from src.privacy_guard import build_guard
+from src.privacy_terms import PrivateTermsUnavailableError, list_never_send, set_never_send
 from src.standards import (
     STANDARD_SETS,
     ensure_standard_set_loaded,
@@ -33,6 +33,8 @@ from src.standards import (
 from src.web.auth import create_user
 from src.web.blueprints.helpers import _get_session, login_required
 from src.web.config_utils import save_config
+
+logger = logging.getLogger(__name__)
 
 settings_bp = Blueprint("settings", __name__)
 
@@ -114,6 +116,36 @@ def settings():
 
 
 # --- API Audit Log (E2E testing/transparency) ---
+
+
+@settings_bp.route("/settings/privacy", methods=["GET", "POST"])
+@login_required
+def privacy_settings():
+    """Edit the never-send list and preview what the privacy guard removes."""
+    session = _get_session()
+    preview = None
+    sample = ""
+    if request.method == "POST":
+        action = request.form.get("action", "save")
+        if action == "save":
+            terms = set_never_send(session, request.form.get("never_send", "").splitlines())
+            flash(f"Never-send list saved ({len(terms)} term{'s' if len(terms) != 1 else ''}).", "success")
+            return redirect(url_for("settings.privacy_settings"), code=303)
+        if action == "check":
+            sample = request.form.get("sample", "")[:5000]
+            try:
+                guard = build_guard(current_app.config["APP_CONFIG"])
+            except PrivateTermsUnavailableError as exc:
+                flash(str(exc), "error")
+                return redirect(url_for("settings.privacy_settings"), code=303)
+            parts, redaction = guard.redact_parts([sample])
+            preview = {"text": parts[0], "summary": redaction.summary()}
+    return render_template(
+        "settings/privacy.html",
+        never_send=list_never_send(session),
+        preview=preview,
+        sample=sample,
+    )
 
 
 @settings_bp.route("/api/audit-log")
@@ -204,7 +236,7 @@ def test_provider():
             os.environ["ANTHROPIC_API_KEY"] = api_key
 
         start = time.time()
-        provider = get_provider(temp_config, web_mode=True)
+        provider = get_provider(temp_config, web_mode=True, task="connection_test")
         provider.generate(["Say hello in one sentence."])
         elapsed_ms = int((time.time() - start) * 1000)
 

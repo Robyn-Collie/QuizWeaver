@@ -1,30 +1,29 @@
-# QuizWeaver - AI-Powered Teaching Platform
+# QuizWeaver: a language-model-assisted teaching platform
 
 ## Project Overview
 
-QuizWeaver is an AI-powered teaching assistant platform that helps educators manage their entire teaching workflow—from lesson planning and progress tracking to assessment generation and performance analytics.
+QuizWeaver is a local-first, open-source teaching assistant that helps teachers plan lessons, track
+what each class has been taught, and generate quizzes, study materials, rubrics, variants and
+re-teach suggestions, with the teacher reviewing everything before students see it.
 
-Originally a quiz retake generator, QuizWeaver is expanding into a comprehensive platform that:
-- Tracks what's been taught across multiple classes/blocks
-- Monitors student progress toward standards (SOL, SAT, school initiatives)
-- Analyzes performance gaps between assumed and actual learning
-- Automates administrative burden while keeping teachers firmly in control
-- Protects student privacy through anonymization
-- **Builds AI literacy** — helps teachers understand, evaluate, and responsibly use AI
-- **Minimizes cost through mock LLM providers during development**
+It is built to be **safe for students by default**: every request to a language model passes a
+deterministic privacy guard and a policy-routed gateway, student work never reaches a cloud
+provider, and Mock mode lets anyone explore every feature at zero cost.
+
+Say "language-model-assisted", never "AI-powered".
 
 ## AI Literacy & Responsible AI Principles
 
-QuizWeaver is built on research-backed principles for responsible AI use in education. These guide every design and implementation decision:
+These guide every design and implementation decision:
 
-1. **Human-in-the-Loop** — Teachers review and approve all AI-generated content before it reaches students. AI assists; teachers decide. *(U.S. Dept. of Education, 2023; UNESCO, 2024)*
-2. **Glass Box, Not Black Box** — The system explains what it does and why. Teachers can see which lessons informed a quiz, what cognitive levels were targeted, and how questions were generated. No hidden algorithms. *(Khosravi et al., "Explainable AI in Education," 2022; Springer, 2024)*
-3. **Deterministic Layers** — Standards alignment, cognitive frameworks (Bloom's, DOK), and rubric criteria are rule-based, not AI-generated. AI operates within teacher-defined constraints. *(ISTE Standards, 2024)*
-4. **Verification Over Trust** — AI output is a draft, not a deliverable. The UI encourages editing, regeneration, and critical review at every step. *(Digital Promise AI Literacy Framework, 2024)*
-5. **Privacy by Design** — Student data is anonymized. Local-first architecture (SQLite) means no cloud dependency. No student PII in AI prompts. *(UNESCO AI Competency Framework, 2024)*
-6. **Cost Transparency** — Teachers see exactly what AI calls cost and can control spending. Mock mode enables full exploration at zero cost. *(Digital Promise, 2024)*
-7. **Equity & Access** — Support for multiple LLM providers (including free/local models via Ollama) ensures the tool works regardless of school budget. Reading-level variants and scaffolded content support diverse learners. *(ISTE Standards, 2024; UNESCO, 2024)*
-8. **Student Data Protection** — QuizWeaver is a teacher-facing tool. Student work (essays, answers, writing samples) must NEVER be sent to cloud AI providers. No feature should create a path — even an accidental one — for student work to reach third-party APIs. This protects teachers from FERPA violations, career harm, and loss of trust. If a feature requires processing student content, it must be constrained to local-only execution (deterministic scripts, local NLP, or local LLM providers) and must refuse to run with cloud providers. *(FERPA, 20 U.S.C. § 1232g; UNESCO, 2024)*
+1. **Human-in-the-Loop**: Teachers review and approve all generated content before it reaches students. *(U.S. Dept. of Education, 2023; UNESCO, 2024)*
+2. **Glass Box, Not Black Box**: The system explains what it did and why: which lessons informed a quiz, which cognitive levels were targeted, what the privacy guard removed, what it cost. *(Khosravi et al., 2022)*
+3. **Deterministic Layers**: Standards alignment, Bloom's/DOK, rubric criteria and privacy redaction are rule-based, not model-generated. *(ISTE Standards, 2024)*
+4. **Verification Over Trust**: Generated output is a draft. The UI encourages editing, regeneration and critical review. *(Digital Promise, 2024)*
+5. **Privacy by Design**: Local-first (SQLite). Roster names, emails, IDs, phones and addresses are redacted from every prompt (ADR 0001). *(UNESCO, 2024)*
+6. **Cost Transparency**: Teachers see what each call costs, and per-teacher monthly caps are enforced in the gateway (ADR 0002). *(Digital Promise, 2024)*
+7. **Equity & Access**: Free local models via Ollama, Mock mode, and reading-level variants keep the tool usable on any budget. *(ISTE, 2024; UNESCO, 2024)*
+8. **Student Data Protection**: Student work (essays, answers, writing samples) must NEVER reach a cloud provider. Any feature that reads student work uses the `student_work` task, which the gateway restricts to `local` routes. *(FERPA, 20 U.S.C. § 1232g)*
 
 ### Sources
 - UNESCO (2024). *AI Competency Framework for Teachers.* https://www.unesco.org/en/articles/ai-competency-framework-teachers
@@ -35,454 +34,201 @@ QuizWeaver is built on research-backed principles for responsible AI use in educ
 
 ## Tech Stack
 
-- **Language**: Python 3.9+
-- **Database**: SQLite (local-first, no server needed)
-- **ORM**: SQLAlchemy with declarative models
-- **CLI Framework**: argparse
-- **LLM Providers**:
-  - Google Gemini (via google-generativeai)
-  - Google Vertex AI (via google-cloud-aiplatform)
-  - **MockLLMProvider** (zero-cost development mode)
-- **Testing**: pytest
-- **Output Formats**:
-  - PDF generation (reportlab)
-  - QTI packages (Canvas-compatible)
-  - Vertex AI Imagen (image generation)
+- **Python 3.10+** (CI tests 3.10 and 3.12), Flask web UI, argparse CLI
+- **SQLite** by default (PostgreSQL via `DATABASE_URL`), SQLAlchemy ORM, idempotent SQL migrations
+- **Model access**: one `LiteLLMProvider` behind the policy-routed gateway (Gemini, Claude, OpenAI, Vertex AI, Ollama, any OpenAI-compatible server), plus `MockLLMProvider`
+- **Dependencies**: pinned in `requirements.txt`, installed from the hash-locked `requirements.lock`
+- **Testing**: pytest (3,100+ tests)
+- **Exports**: PDF (reportlab), DOCX, CSV, QTI (Canvas), GIFT, Quizizz, TSV
 
 ## Critical Development Rules
 
-### 🚨 COST CONTROL - MOST IMPORTANT 🚨
+### Cost control
 
-1. **ALWAYS use MockLLMProvider during development**
-   - Default in config.yaml: `llm.provider: "mock"`
-   - Zero cost, fabricated responses for testing
-   - NEVER change to real provider without explicit permission
+1. **Use Mock during development.** `config.yaml` defaults to `llm.provider: mock`. Never switch to a paid provider without explicit permission.
+2. Real API calls from the CLI in `development` mode ask for approval in `get_provider()`.
+3. Tests never reach a real model: use `MockLLMProvider` or the `fake_litellm` fixture (`tests/conftest.py`), which replaces `litellm.completion`.
+4. New features that call models document their estimated cost.
 
-2. **Real API calls require user approval**
-   - The `get_provider()` function has a built-in approval gate
-   - User must type "yes" to proceed with real APIs
-   - Cost warnings are displayed before any real API call
+### Privacy and the model gateway (do not weaken)
 
-3. **Document cost implications**
-   - Any new feature using LLMs must document estimated cost
-   - Include cost estimates in proposals and specs
-   - Use cost tracking infrastructure (Phase 1, Section 6)
+- **Every** model call goes through `get_provider(config, task=...)` and `LLMProvider.generate()`. Never build SDK clients or concrete providers elsewhere, never call `_generate()` directly, never override `generate()`. `tests/test_privacy_guard_policy.py` fails CI if you do.
+- Every `get_provider` call names its task. New request types get an entry in `TASK_POLICIES` (`src/model_gateway.py`). Anything that reads student work uses `student_work` (local only).
+- Roster names and never-send terms live only in the local database. Glass-box summaries show placeholders and categories, never the original values.
+- New dependencies are pinned exactly and added to `requirements.lock` with hashes (`uv pip compile requirements.txt --universal --generate-hashes --python-version 3.10 -o requirements.lock`). Prefer releases at least a week old.
+- Test data is synthetic. Never commit real student data.
 
-### Development Guidelines
+### Development guidelines
 
-- **Test-Driven Development**: Write tests before implementation
-- **Backward Compatibility**: Existing quiz generation must continue working
-- **Class Section Isolation**: Thoroughly test that classes don't leak data
-- **Idempotent Migrations**: Database migrations must be safe to run multiple times
-- **Privacy-First**: All student data is anonymized
-- **Teacher-in-Control**: All AI-generated content requires teacher approval
-
-### Security & Compliance
-
-- **GDPR Compliance**: Student data handling must comply with privacy regulations
-- **Security-First Design**: Validate inputs, sanitize outputs, prevent injection
-- **Local-First**: No cloud dependencies for core functionality (SQLite, not cloud DB)
-- **Anonymization**: PII scrubbing utilities for all student data
+- **Test-driven**: write tests with the change. Keep the full suite green.
+- **Backward compatibility**: existing configs (`llm.provider: gemini`, ...) and quiz generation keep working.
+- **Class section isolation**: test that classes don't leak data into each other.
+- **Idempotent migrations**: safe to run more than once; add new tables to `check_if_migration_needed()`.
+- **Teacher in control**: generated content always needs teacher approval.
 
 ## How to Run
 
-### Setup
-
 ```bash
-# Install dependencies
-pip install -r requirements.txt
+# Set up (uv recommended)
+uv venv .venv --python 3.12
+uv pip install --python .venv -r requirements.lock --require-hashes
+#   or: pip install --require-hashes -r requirements.lock
 
-# Verify database schema (runs migrations if needed)
-python -c "from src.migrations import initialize_db; initialize_db('quiz_warehouse.db')"
-```
+# Web UI: teachers double-click run.bat / run.sh. By hand (needs config.yaml):
+python -c "import yaml; from src.web.app import create_app; create_app(yaml.safe_load(open('config.yaml'))).run(host='127.0.0.1', port=5000)"
 
-### Running the Application
+# CLI
+python main.py --help
+python main.py generate --count 10 --grade "8th Grade"      # Mock by default
+python main.py privacy-check --text "Some text to check"
 
-```bash
-# Ingest content from documents
-python main.py ingest
-
-# Generate quiz (uses MockLLMProvider by default)
-python main.py generate
-
-# Generate quiz with specific parameters
-python main.py generate --count 20 --grade "8th Grade" --sol "SOL 8.1" "SOL 8.2"
-
-# Skip interactive review
-python main.py generate --no-interactive
-```
-
-### Running Tests
-
-```bash
-# Run all tests with pytest
-python -m pytest
-
-# Run specific test file
-python tests/test_mock_provider_simple.py
-python tests/test_database_schema.py
-
-# Run with verbose output
-python -m pytest -v
+# Tests
+.venv/Scripts/python -m pytest -q          # Windows
+.venv/bin/python -m pytest -q              # macOS/Linux
 ```
 
 ## Project Structure
 
 ```
 QuizWeaver/
-├── main.py                 # CLI entry point (argparse commands)
-├── config.yaml             # Application configuration
-├── requirements.txt        # Python dependencies
-│
-├── src/                    # Source code
-│   ├── agents.py           # Agentic pipeline (Analyst, Generator, Critic)
-│   ├── classroom.py        # Class sections CRUD (create, list, update, delete)
-│   ├── lesson_tracker.py   # Lesson logging & assumed knowledge
-│   ├── database.py         # SQLAlchemy ORM models
-│   ├── migrations.py       # Database migration runner
-│   ├── llm_provider.py     # LLM provider abstraction (includes MockLLMProvider)
-│   ├── export_utils.py     # Shared export helpers (sanitize_filename, pdf_wrap_text)
-│   ├── web/
-│   │   ├── app.py          # Flask application factory
-│   │   ├── routes.py       # Thin shim — delegates to blueprints
-│   │   ├── auth.py         # User auth helpers (create, authenticate, change_password)
-│   │   ├── config_utils.py # save_config (avoids circular import)
-│   │   └── blueprints/     # Flask blueprints (69 routes across 8 modules)
-│   │       ├── __init__.py  # register_blueprints(app)
-│   │       ├── helpers.py   # _get_session, login_required, constants
-│   │       ├── auth.py      # login, logout, setup, password (5 routes)
-│   │       ├── main.py      # dashboard, stats, onboarding, help (5 routes)
-│   │       ├── classes.py   # class CRUD, lessons (8 routes)
-│   │       ├── quizzes.py   # quiz list/detail/export/edit/generate, costs (13 routes)
-│   │       ├── study.py     # study materials, card API (8+ routes)
-│   │       ├── analytics.py # performance analytics, import, reteach (10 routes)
-│   │       ├── settings.py  # settings, provider wizard, standards (8 routes)
-│   │       └── content.py   # variants, rubrics, topics, lesson plans, templates (12 routes)
-│   ├── cli/                # CLI command modules (thin main.py wiring)
-│   └── ...                 # Other modules (export, study, rubric, etc.)
-│
-├── tests/                  # Unit and integration tests
-│   ├── test_mock_provider_simple.py
-│   ├── test_database_schema.py
-│   └── ...
-│
-├── migrations/             # SQL migration scripts
-│   └── 001_add_classes.sql
-│
-├── prompts/                # Agent system prompts
-│   ├── analyst_prompt.txt
-│   ├── generator_prompt.txt
-│   └── critic_prompt.txt
-│
-├── openspec/               # OpenSpec spec-driven development
-│   ├── config.yaml         # OpenSpec configuration
-│   ├── specs/              # Main specifications (source of truth)
-│   ├── changes/            # Active changes (feature branches)
-│   └── archive/            # Completed changes
-│
-├── Content_Summary/        # Input: Lesson content
-├── Retake/                 # Input: Original quiz for style analysis
-├── Quiz_Output/            # Output: Generated quizzes (PDF, QTI)
-├── extracted_images/       # Extracted images from PDFs
-└── generated_images/       # AI-generated images (Vertex Imagen)
+├── main.py                  # CLI entry point (thin wiring; commands live in src/cli/)
+├── model_routes.yaml        # Named model routes and their data-policy tags (no keys)
+├── config.yaml.example      # Copy to config.yaml (gitignored)
+├── requirements.txt / requirements.lock
+├── src/
+│   ├── llm_provider.py      # LLMProvider (guarded generate), Mock, LiteLLMProvider, get_provider()
+│   ├── model_gateway.py     # Routes, data policies per task, budgets, usage ledger
+│   ├── privacy_guard.py     # Deterministic redaction and pseudonym restore
+│   ├── privacy_terms.py     # Roster and never-send storage, fail-closed loader
+│   ├── agents.py            # Generator + Critic pipeline (Orchestrator)
+│   ├── *_generator.py       # Quiz, study, rubric, variant, lesson plan, exit ticket, reteach, ...
+│   ├── database.py          # SQLAlchemy models
+│   ├── migrations.py        # Idempotent migration runner
+│   ├── cli/                 # CLI command modules
+│   └── web/
+│       ├── app.py           # Flask app factory
+│       ├── routes.py        # Thin shim; never add routes here
+│       └── blueprints/      # 8 blueprints: auth, main, classes, quizzes, study, analytics, settings, content
+├── migrations/              # NNN_description.sql
+├── prompts/                 # generator_prompt.txt, critic_prompt.txt
+├── templates/ static/       # Jinja templates and assets
+├── tests/                   # pytest suite; shared fixtures in conftest.py
+├── docs/                    # User and developer docs; docs/adr/ holds design decisions
+└── archive/                 # Retired planning material (including the old OpenSpec change)
 ```
 
 ## Key Modules
 
-### Agentic Pipeline (src/agents.py)
+- **Model access** (`src/llm_provider.py`, `src/model_gateway.py`): `get_provider(config, web_mode, task, teacher_id)` picks a route (`llm.route` from `model_routes.yaml`, or the legacy `llm.provider`), refuses it if it is less private than the task allows (`RoutePolicyError`), checks the teacher's monthly cap (`BudgetExceededError`), attaches the privacy guard, and returns `MockLLMProvider` or `LiteLLMProvider`. All errors are `ProviderError` subclasses with a teacher-facing `user_message`.
+- **Privacy guard** (`src/privacy_guard.py`): redacts every text part, records a summary for the Glass Box panel, restores pseudonyms in the reply.
+- **Agentic pipeline** (`src/agents.py`): Generator and Critic agents coordinated by `Orchestrator`, with deterministic pre-validation and per-question critic verdicts.
+- **Database** (`src/database.py`): lessons, classes, lesson logs, quizzes, questions, study sets, rubrics, standards, lesson plans, users, roster entries, never-send terms, gateway usage, and more.
 
-Three-agent system for quiz generation:
-1. **Analyst Agent**: Analyzes original quiz style, determines question count and image ratio
-2. **Generator Agent**: Creates questions matching the style profile
-3. **Critic Agent**: Reviews questions for quality, alignment, and appropriateness
+## Design decisions
 
-All agents use the LLM provider abstraction (MockLLMProvider during development).
-
-### LLM Provider Abstraction (src/llm_provider.py)
-
-- `LLMProvider` base class: Common interface for all providers
-- `GeminiProvider`: Google Gemini API (real cost)
-- `VertexAIProvider`: Google Vertex AI (real cost)
-- `MockLLMProvider`: **Zero-cost fabricated responses for development**
-- `get_provider(config)`: Factory function with approval gate
-
-### Database (src/database.py)
-
-SQLAlchemy ORM models:
-- `Lesson`: Ingested lesson content
-- `Asset`: Extracted images from lessons
-- `Class`: Teacher's class/block (class section organization)
-- `LessonLog`: Tracks lessons taught to each class
-- `Quiz`: Generated quizzes
-- `Question`: Individual quiz questions
-- `FeedbackLog`: Human and AI feedback
-- `PerformanceData`: Student performance (Phase 2)
-
-### Migrations (src/migrations.py)
-
-- Idempotent migration runner (safe to run multiple times)
-- Detects missing tables and applies migrations
-- Creates default "Legacy Class" for backward compatibility
-- SQL scripts in `migrations/` directory
-
-## Development Workflow
-
-### Using OpenSpec (Spec-Driven Development)
-
-OpenSpec is used for structured, parallelizable development:
-
-```bash
-# List active changes
-openspec list
-
-# View change status
-openspec status --change teaching-platform-expansion
-
-# Apply tasks (implement a change)
-/opsx:apply teaching-platform-expansion
-
-# Archive completed change
-/opsx:archive teaching-platform-expansion
-```
-
-### OpenSpec Workflow
-
-1. **Proposal**: High-level vision and scope
-2. **Specs**: Detailed specifications (delta specs for changes)
-3. **Design**: Architectural decisions and trade-offs
-4. **Tasks**: Granular implementation tasks (max 2 hours each)
-5. **Implementation**: Execute tasks, mark complete
-6. **Archive**: Update main specs, archive change
-
-### Making Changes
-
-1. Start with a brain dump (dictate requirements)
-2. Claude creates proposal → specs → design → tasks
-3. Review and refine each artifact
-4. Implement tasks incrementally
-5. Test each section before moving on
-6. Commit frequently with clear messages
-
-## Current Status
-
-**Phase**: Platform Expansion (Phase 1 - Foundation)
-**Active Change**: teaching-platform-expansion
-**Progress**: 13/59 tasks complete (22%)
-
-### Completed Sections
-
-- ✅ **Section 1: MockLLMProvider Implementation** (5/5 tasks)
-  - Zero-cost development mode
-  - Mock responses for Analyst, Generator, Critic
-  - User approval gate for real API calls
-  - All tests passing
-
-- ✅ **Section 2: Database Schema Extension** (4/4 tasks)
-  - Class sections support (Classes, LessonLogs tables)
-  - Idempotent migrations
-  - SQLAlchemy ORM models
-  - All tests passing
-
-### Next Section
-
-- ⏳ **Section 3: Class Sections Module** (0/6 tasks)
-  - Create `src/classroom.py` module
-  - Add CLI commands (new-class, list-classes, set-class)
-  - Implement class section handlers
-  - Test class section functionality
+Larger features get an Architecture Decision Record in `docs/adr/` (Context, Decision, Options
+rejected, Consequences). Read the relevant ADR before changing a feature, and update it when the
+decision changes. Index: `docs/adr/README.md`.
 
 ## Common Tasks
 
-### Adding a New Web Route
+### Adding a web route
+1. Pick the blueprint in `src/web/blueprints/`; add `@<bp>.route(...)` and `@login_required`.
+2. Use `_get_session()` from `helpers.py`; cross-blueprint links use `url_for("blueprint.endpoint")`.
+3. In tests, patch `src.web.blueprints.<module>.<function>`, not `src.web.routes`.
+4. Add tests in the matching `tests/test_web_*.py`.
 
-1. Choose the appropriate blueprint in `src/web/blueprints/` (auth, main, classes, quizzes, study, analytics, settings, or content)
-2. Add the route function with `@<blueprint>.route(...)` and `@login_required` decorators
-3. Use `_get_session()` from `helpers.py` for database access
-4. Use `url_for("blueprint.endpoint")` for cross-blueprint links
-5. When patching in tests, use `patch("src.web.blueprints.<module>.<function>")` — NOT `src.web.routes`
-6. Add a test in the appropriate `tests/test_web_*.py` file
+### Adding a CLI command
+1. Add a module or function in `src/cli/<area>_commands.py` with `register_*` and `handle_*`.
+2. Wire it in `main.py`. Add tests in `tests/test_cli.py`.
 
-### Adding a New CLI Command
+### Adding a database table
+1. Model in `src/database.py`; SQL in `migrations/NNN_description.sql` (`CREATE TABLE IF NOT EXISTS`).
+2. Add it to `check_if_migration_needed()` and to the fixture in `tests/test_migrations_core.py`.
 
-1. Add subparser in `main.py` under `# --- <Command> Command ---`
-2. Define handler function `handle_<command>(config, args)`
-3. Route to handler in `if args.command == "<command>":` block
-4. Test manually and write unit tests
-
-### Adding a New Database Model
-
-1. Define model class in `src/database.py` (inherit from `Base`)
-2. Create migration SQL in `migrations/XXX_description.sql`
-3. Run migrations: `python -c "from src.migrations import initialize_db; initialize_db('quiz_warehouse.db')"`
-4. Write tests in `tests/test_database_schema.py`
-
-### Adding a New Agent Prompt
-
-1. Create prompt file in `prompts/<agent>_prompt.txt`
-2. Reference in `config.yaml` under `prompts` section
-3. Load in `src/agents.py` using `open(prompt_file).read()`
-4. Test with MockLLMProvider first
-
-### Testing a New Feature
-
-1. Write unit test in `tests/test_<feature>.py`
-2. Use temporary databases for DB tests (avoid modifying quiz_warehouse.db)
-3. Mock LLM providers (use MockLLMProvider)
-4. Run tests: `python -m pytest tests/test_<feature>.py -v`
+### Adding a model-backed feature
+1. Add its task to `TASK_POLICIES` with the right floor (`student_work` for anything that reads student work).
+2. Call `get_provider(config, web_mode=True, task="...")` and `provider.generate(...)`.
+3. Test with Mock and `fake_litellm`; document the estimated cost.
 
 ## Known Issues / Edge Cases
 
-### Windows-Specific
-
-- **Unicode encoding**: Use `[PASS]`, `[FAIL]`, `[OK]` instead of ✓, ✗, ✅
-- **File locking**: Windows locks SQLite DBs aggressively; use `engine.dispose()` before cleanup
-- **Bash commands**: Use Git Bash or WSL; PowerShell has different syntax
-
-### Database
-
-- **Class ID on existing quizzes**: Migration creates "Legacy Class" and assigns old quizzes to it
-- **Duplicate migration runs**: Migrations are idempotent but check for "duplicate column" errors
-
-### Cost Control
-
-- **Accidental real API calls**: `get_provider()` has approval gate, but always verify config.yaml
-- **Cost tracking not yet implemented**: Section 6 will add cost logging and limits
+- **Windows**: use `[PASS]`, `[FAIL]`, `[OK]` instead of emoji in CLI output. SQLite files lock aggressively, so call `engine.dispose()` before cleanup. Git Bash heredocs can mangle backslash escapes in inline Python; prefer writing files directly.
+- **Migrations**: the runner skips "duplicate column" errors; `CREATE TABLE IF NOT EXISTS` keeps SQL idempotent.
+- **Test artifact**: `tests/test_postgresql_compat.py` leaves `should_not_use.db` in the repo root; delete it, don't commit it.
 
 ## Naming Conventions
 
-- **Files**: `snake_case.py`
-- **Classes**: `PascalCase`
-- **Functions**: `snake_case()`
-- **Constants**: `UPPER_SNAKE_CASE`
-- **CLI commands**: `kebab-case` (e.g., `new-class`, `list-classes`)
-- **Database tables**: `snake_case` (e.g., `lesson_logs`, `performance_data`)
+- Files `snake_case.py`, classes `PascalCase`, functions `snake_case()`, constants `UPPER_SNAKE_CASE`
+- CLI commands `kebab-case` (`new-class`, `privacy-check`); database tables `snake_case`
 
 ## Repository Conventions
 
-Rules to prevent organizational debt. Established in Session 12 based on a full repo audit.
+### File organization
+- Documentation `.md` files go in `docs/`. Never create `.md` files at the repo root (exceptions: `README.md`, `CLAUDE.md`, `LICENSE`, `CHANGELOG.md`).
+- Launchers (`run.bat`, `run.sh`) stay at the root; utility scripts go in `scripts/`.
+- Archive finished planning material to `archive/`.
+- Binary content (PDFs, DOCX, images) stays out of git.
 
-### File Organization
+### Code organization
+- Shared helpers go in `src/export_utils.py` or an `src/utils_*.py` module. Check before writing a new one.
+- Route handlers stay thin; business logic lives in `src/` modules.
+- `src/web/routes.py` is a shim; never add routes there.
 
-- Documentation `.md` files go in `docs/` -- NEVER create `.md` files at repo root (exceptions: `README.md`, `CLAUDE.md`, `LICENSE`, `CHANGELOG.md`)
-- Teacher-facing launcher scripts (`run.bat`, `run.sh`) stay at repo root; utility scripts go in `scripts/`
-- Archive completed planning artifacts to `archive/` -- don't leave stale directories in root
-- Sample content and binary files (PDFs, DOCX, images) belong in `.gitignore`, not tracked in git
-- Audit/report files from agents go in `docs/`
-
-### Code Organization
-
-- Shared utility functions go in `src/export_utils.py` (or appropriate `src/utils_*.py`) -- NEVER duplicate functions across modules. Before writing a helper, check if it already exists
-- CLI commands go in `src/cli/<area>_commands.py` modules -- `main.py` stays thin (just wiring)
-- Flask routes live in `src/web/blueprints/` as 8 Blueprint modules (no url_prefix, all URLs unchanged)
-- `src/web/routes.py` is a thin shim — NEVER add routes there; add to the appropriate blueprint
-- Shared route helpers (`_get_session`, `login_required`, constants) live in `src/web/blueprints/helpers.py`
-- Cross-blueprint `url_for` uses `"blueprint.endpoint"` format (e.g., `url_for("quizzes.quiz_detail", quiz_id=1)`)
-- Same-blueprint `url_for` can use dot prefix (e.g., `url_for(".settings")`) but full form is preferred for clarity
-- Keep route handlers thin -- business logic belongs in `src/` modules, not in route handlers
-- When adding a new route, put it in the most relevant blueprint; if no fit, consider a new blueprint
-
-### Config & Paths
-
-- `config.yaml` uses relative paths only -- NEVER commit absolute paths or temp file paths
-- Secrets (API keys, tokens) go in `.env` (gitignored) -- NEVER in source files or `config.yaml`
-- Use `os.getenv()` + `dotenv` for all secrets
+### Config and secrets
+- `config.yaml` is gitignored and uses relative paths only. Track safe defaults in `config.yaml.example`.
+- Secrets go in `.env` only (`save_api_key_to_env()`), never in `config.yaml`, `model_routes.yaml` or source.
 
 ### Testing
+- Descriptive test file names (`test_form_autofill.py`), no ticket or session numbers.
+- Shared fixtures in `tests/conftest.py`. Every new CLI command gets a test in `tests/test_cli.py`; every new route gets one in `tests/test_web_*.py`.
 
-- Test files use descriptive names: `test_form_autofill.py` not `test_bl024_autofill.py`
-- Never use ticket numbers or session numbers in test file names
-- Shared test fixtures go in `tests/conftest.py`
-- Every new CLI command gets a test in `tests/test_cli.py`
-- Every new web route gets a test in the appropriate `tests/test_web_*.py`
+### CLI parity
+- Every web feature has a CLI equivalent in `src/cli/`. CLI output uses `[OK]`, `[PASS]`, `[FAIL]`.
 
-### CLI Parity
+### Security (mandatory)
 
-- Every web-only feature should have a CLI equivalent in `src/cli/`
-- When adding a new web route for a feature, also add the CLI command
-- CLI output uses `[OK]`, `[PASS]`, `[FAIL]` markers (no emoji -- Windows compatibility)
+**CSRF**
+- Every `<form method="POST">` includes `<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>` right after the opening tag.
+- Every JavaScript POST/PUT/DELETE sends the `X-CSRFToken` header from the `<meta name="csrf-token">` tag.
+- Never disable `CSRFProtect` except in test fixtures.
 
-### Security (Established Session 14 — Security Audit)
+**Authentication and sessions**
+- No default or hardcoded credentials; `/setup` handles first-time registration.
+- Validate any `next` URL with `_is_safe_url()`.
+- Call `flask_session.clear()` before setting session data at login; clear the session after a password change.
+- Every route that serves user content has `@login_required`. Logout is POST-only.
 
-These rules are MANDATORY for all code changes. Violations caught in the Session 14 audit must never recur.
+**Secrets and config**
+- API keys only in `.env`. `SECRET_KEY` is generated on first run and saved to `.env`; never hardcode a fallback.
+- Never use `debug=True` in docs or production code.
 
-#### CSRF Protection
-- Every `<form method="POST">` MUST include `<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>` immediately after the opening tag
-- Every JavaScript `fetch()` or `XMLHttpRequest` that sends POST/PUT/DELETE MUST include the `X-CSRFToken` header from the `<meta name="csrf-token">` tag in base.html
-- Flask-WTF `CSRFProtect` is initialized in `src/web/app.py` — NEVER disable it except in test fixtures
-- When adding a new POST form template, ALWAYS add the CSRF token. No exceptions.
+**Route checklist**
+1. `@login_required`  2. CSRF token on POST forms  3. `_is_safe_url()` for redirects
+4. `secure_filename()` + extension allowlist for uploads  5. no user input in file paths
+6. generic error messages to users, details in logs  7. a security test in `tests/test_security.py`
 
-#### Authentication & Sessions
-- NEVER add default/hardcoded credentials. The `/setup` wizard handles first-time registration
-- NEVER use `request.args.get("next")` without validating the URL is relative (use `_is_safe_url()` in auth.py)
-- After successful login, ALWAYS call `flask_session.clear()` before setting new session data (prevents session fixation)
-- After password change, ALWAYS clear the session and redirect to login
-- All routes that serve user content MUST have `@login_required` decorator
-- Logout MUST be POST-only (not GET) to prevent CSRF-based forced logout
-
-#### Secrets & Config
-- API keys go in `.env` ONLY — NEVER write them to `config.yaml` or any tracked file
-- Use `save_api_key_to_env()` from `config_utils.py` for persisting API keys
-- `config.yaml` is gitignored — track `config.yaml.example` with safe defaults instead
-- SECRET_KEY is auto-generated on first run and persisted to `.env` — NEVER hardcode a fallback
-- NEVER use `debug=True` in documentation examples or production code
-
-#### Route Security Checklist (for every new route)
-1. Add `@login_required` decorator
-2. If POST: add CSRF token to form template
-3. If accepting `next` or redirect URL: validate with `_is_safe_url()`
-4. If accepting file upload: use `secure_filename()` + extension allowlist
-5. If writing to disk: NEVER include user input in file paths without sanitization
-6. If returning errors: use generic messages, log details server-side
-7. Add a security test in `tests/test_security.py`
-
-### Git Hygiene
-
-- Never commit binary files (PDFs, images, DOCX) -- add to `.gitignore`
-- Never commit temp files or build artifacts
-- Keep `.gitignore` up to date when adding new generated file patterns
+### Git hygiene
+- Never commit binaries, temp files, build artifacts, `config.yaml`, `.env` or `.venv/`.
+- Keep `.gitignore` current.
 
 ## Git Workflow
 
-- **Branch strategy**: Work on `main` (small project)
-- **Commit messages**: Descriptive, imperative mood (e.g., "Add class section CLI commands")
-- **Co-authoring**: Add `Co-Authored-By: Claude Sonnet 4.5 <noreply@anthropic.com>`
-- **Commit frequency**: After each section or major feature
-- **Push regularly**: Share progress with team/workshop
-- **Remote**: Public repo on GitHub (Robyn-Collie/QuizWeaver). Standard push/pull workflow.
-- **Multi-machine**: Can be worked on from bartimaeus or yogurt — no special sync needed.
+- **One feature per branch**, opened as a pull request against `main`. Small fixes may go straight to a branch and PR too; don't commit directly to `main`.
+- **Commit messages**: imperative mood, with a body explaining why.
+- **Co-authoring trailer** for commits made with Claude Code: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
+- **Remote**: public repo `Robyn-Collie/QuizWeaver` on GitHub. CI (`.github/workflows/ci.yml`) runs ruff and the test suite on 3.10 and 3.12; `security.yml` runs bandit and pip-audit.
+- **Public repo**: never put personal details, employers or real student data in code, docs, commits or PRs.
 
 ## Documentation
 
-- **Update README.md**: When adding major features
-- **Inline comments**: For complex logic, not obvious code
-- **Docstrings**: For public functions and classes
-- **OpenSpec artifacts**: Keep proposal, specs, design, tasks up to date
+- Update `README.md` when adding a major feature, and write or update its ADR.
+- Docstrings on public functions and classes; comments for non-obvious logic.
 
-## Contact / Support
+## Origin
 
-- **Instructor**: Liz Howard (Agentic SDLC Intensive)
-- **Project Repo**: QuizWeaver (local project)
-- **OpenSpec**: https://github.com/Fission-AI/OpenSpec/
-
-## Quick Reference
-
-```bash
-# Run tests
-python -m pytest
-
-# Generate quiz (mock mode)
-python main.py generate
-
-# OpenSpec status
-openspec status --change teaching-platform-expansion
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Run migrations
-python -c "from src.migrations import initialize_db; initialize_db('quiz_warehouse.db')"
-```
+QuizWeaver began as a quiz retake generator during the Agentic SDLC Intensive (instructor: Liz Howard).
 
 ---
 
-**Remember**: When in doubt, use MockLLMProvider. Avoid real API costs during development.
+**Remember**: when in doubt, use Mock. Every model call goes through the guard and the gateway.

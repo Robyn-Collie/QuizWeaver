@@ -1,10 +1,14 @@
 """
-Tests for google-genai SDK migration.
+Tests for Gemini and Vertex AI providers.
+
+Originally written for the google-genai SDK migration; since the model
+gateway (ADR 0002) both are LiteLLM routes, so request details are checked
+at the litellm.completion boundary.
 
 Verifies:
-- GeminiProvider uses the new unified google-genai Client
-- Gemini3ProProvider is removed (merged into GeminiProvider)
-- VertexAIProvider uses genai.Client(vertexai=True)
+- Gemini routes send the right model string, key and JSON mode
+- Gemini3ProProvider is removed
+- Vertex routes pass project and region
 - PROVIDER_REGISTRY has default_model entries
 - get_provider() reads defaults from registry
 - gemini-3-pro alias resolves to gemini-pro
@@ -14,15 +18,14 @@ Verifies:
 import json
 import os
 import tempfile
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 
 from src.llm_provider import (
     _PROVIDER_ALIASES,
     PROVIDER_REGISTRY,
-    GeminiProvider,
-    VertexAIProvider,
+    LiteLLMProvider,
     _resolve_provider_name,
     get_provider,
     get_provider_info,
@@ -86,24 +89,18 @@ class TestProviderAliases:
         assert _resolve_provider_name("unknown-thing") == "unknown-thing"
 
 
-class TestGeminiProviderInit:
-    """Test new GeminiProvider uses google-genai Client."""
+class TestGeminiRoute:
+    """Gemini is reached through the gateway as a LiteLLM route (was: google-genai Client)."""
 
-    def test_creates_client_with_api_key(self):
-        """GeminiProvider creates a genai.Client with the API key."""
-        with patch("google.genai.Client") as MockClient:
-            provider = GeminiProvider(api_key="test-api-key", model_name="gemini-2.5-flash")
-            MockClient.assert_called_once_with(api_key="test-api-key")
-            assert provider._model_name == "gemini-2.5-flash"
+    def test_gemini_route_uses_api_key(self, fake_litellm):
+        config = {"llm": {"provider": "gemini", "mode": "production", "api_key": "test-api-key"}}
+        get_provider(config, web_mode=True).generate(["Hello"])
+        assert fake_litellm.last["api_key"] == "test-api-key"
+        assert fake_litellm.last["model"] == "gemini/gemini-2.5-flash"
 
     def test_default_model_is_gemini_2_5_flash(self):
-        """GeminiProvider default model matches registry."""
-        # We can check the class signature default
-        import inspect
-
-        sig = inspect.signature(GeminiProvider.__init__)
-        default = sig.parameters["model_name"].default
-        assert default == "gemini-2.5-flash"
+        assert PROVIDER_REGISTRY["gemini"]["default_model"] == "gemini-2.5-flash"
+        assert PROVIDER_REGISTRY["gemini"]["litellm_prefix"] == "gemini"
 
     def test_no_gemini3pro_class(self):
         """Gemini3ProProvider class should not exist."""
@@ -112,105 +109,69 @@ class TestGeminiProviderInit:
         assert not hasattr(mod, "Gemini3ProProvider")
 
 
-class TestGeminiProviderGenerate:
-    """Test GeminiProvider.generate() with mocked client."""
+class TestGeminiGenerate:
+    """generate() on a Gemini route, checked at the litellm.completion boundary."""
 
-    def _make_provider(self):
-        """Create a GeminiProvider with a mocked client."""
-        with patch("google.genai.Client") as MockClient:
-            mock_client = MockClient.return_value
-            provider = GeminiProvider(api_key="test-key", model_name="gemini-2.5-flash")
-            provider.client = mock_client
-            return provider, mock_client
+    @pytest.fixture
+    def provider(self, fake_litellm):
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
+            return get_provider({"llm": {"provider": "gemini", "mode": "production"}}, web_mode=True)
 
-    def test_generate_calls_models_generate_content(self):
-        provider, mock_client = self._make_provider()
-        mock_response = MagicMock()
-        mock_response.text = '{"questions": []}'
-        mock_response.usage_metadata = None
-        mock_client.models.generate_content.return_value = mock_response
-
-        result = provider.generate(["Hello"])
-        mock_client.models.generate_content.assert_called_once()
-
-    def test_generate_passes_model_name(self):
-        provider, mock_client = self._make_provider()
-        mock_response = MagicMock()
-        mock_response.text = "response"
-        mock_response.usage_metadata = None
-        mock_client.models.generate_content.return_value = mock_response
-
+    def test_generate_calls_litellm_completion(self, provider, fake_litellm):
         provider.generate(["Hello"])
-        call_kwargs = mock_client.models.generate_content.call_args
-        assert call_kwargs.kwargs["model"] == "gemini-2.5-flash"
+        assert len(fake_litellm.calls) == 1
 
-    def test_generate_json_mode_sets_mime_type(self):
-        provider, mock_client = self._make_provider()
-        mock_response = MagicMock()
-        mock_response.text = '{"data": true}'
-        mock_response.usage_metadata = None
-        mock_client.models.generate_content.return_value = mock_response
+    def test_generate_passes_model_name(self, provider, fake_litellm):
+        provider.generate(["Hello"])
+        assert fake_litellm.last["model"] == "gemini/gemini-2.5-flash"
 
+    def test_generate_json_mode_requests_json(self, provider, fake_litellm):
         provider.generate(["Hello"], json_mode=True)
-        call_kwargs = mock_client.models.generate_content.call_args
-        config = call_kwargs.kwargs.get("config")
-        assert config is not None
-        assert config["response_mime_type"] == "application/json"
+        assert fake_litellm.last["response_format"] == {"type": "json_object"}
 
-    def test_generate_no_json_mode_no_config(self):
-        provider, mock_client = self._make_provider()
-        mock_response = MagicMock()
-        mock_response.text = "plain text"
-        mock_response.usage_metadata = None
-        mock_client.models.generate_content.return_value = mock_response
-
+    def test_generate_no_json_mode_no_response_format(self, provider, fake_litellm):
         provider.generate(["Hello"], json_mode=False)
-        call_kwargs = mock_client.models.generate_content.call_args
-        assert call_kwargs.kwargs.get("config") is None
+        assert "response_format" not in fake_litellm.last
 
-    def test_generate_returns_text(self):
-        provider, mock_client = self._make_provider()
-        mock_response = MagicMock()
-        mock_response.text = "Hello, world!"
-        mock_response.usage_metadata = None
-        mock_client.models.generate_content.return_value = mock_response
+    def test_generate_returns_text(self, provider, fake_litellm):
+        fake_litellm.reply = "Hello, world!"
+        assert provider.generate(["Hi"]) == "Hello, world!"
 
-        result = provider.generate(["Hi"])
-        assert result == "Hello, world!"
-
-    def test_generate_error_raises_provider_error(self):
+    def test_generate_error_raises_provider_error(self, provider, fake_litellm):
         from src.llm_provider import ProviderError
 
-        provider, mock_client = self._make_provider()
-        mock_client.models.generate_content.side_effect = Exception("API error")
-
+        fake_litellm.error = Exception("API error")
         with pytest.raises(ProviderError):
             provider.generate(["Hi"])
 
-    def test_generate_logs_cost(self):
-        provider, mock_client = self._make_provider()
-        mock_usage = MagicMock()
-        mock_usage.prompt_token_count = 100
-        mock_usage.candidates_token_count = 50
-        mock_response = MagicMock()
-        mock_response.text = "response"
-        mock_response.usage_metadata = mock_usage
-        mock_client.models.generate_content.return_value = mock_response
+    def test_generate_logs_cost(self, provider, fake_litellm):
+        from types import SimpleNamespace
 
+        fake_litellm.usage = SimpleNamespace(prompt_tokens=100, completion_tokens=50)
         with patch("src.cost_tracking.log_api_call") as mock_log:
             provider.generate(["Hello"])
-            mock_log.assert_called_once_with("gemini", "gemini-2.5-flash", 100, 50)
+            mock_log.assert_called_once_with("gemini", "gemini/gemini-2.5-flash", 100, 50)
 
 
-class TestVertexAIProviderInit:
-    """Test VertexAIProvider uses unified genai SDK."""
+class TestVertexRoute:
+    """Vertex AI Gemini is a vertex_ai/ LiteLLM route with project and region."""
 
     def test_default_model_is_gemini_2_5_flash(self):
-        import inspect
+        assert PROVIDER_REGISTRY["vertex"]["default_model"] == "gemini-2.5-flash"
 
-        sig = inspect.signature(VertexAIProvider.__init__)
-        default = sig.parameters["model_name"].default
-        assert default == "gemini-2.5-flash"
+    def test_vertex_passes_project_and_location(self, fake_litellm):
+        config = {
+            "llm": {
+                "provider": "vertex",
+                "mode": "production",
+                "vertex_project_id": "demo-project",
+                "vertex_location": "us-central1",
+            }
+        }
+        get_provider(config, web_mode=True).generate(["Hello"])
+        assert fake_litellm.last["model"] == "vertex_ai/gemini-2.5-flash"
+        assert fake_litellm.last["vertex_project"] == "demo-project"
+        assert fake_litellm.last["vertex_location"] == "us-central1"
 
 
 class TestGetProviderReadsRegistry:
@@ -219,16 +180,16 @@ class TestGetProviderReadsRegistry:
     def test_gemini_uses_registry_default(self):
         """get_provider with gemini and no model_name uses registry default."""
         config = {"llm": {"provider": "gemini", "mode": "production"}}
-        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}), patch("google.genai.Client"):
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
             provider = get_provider(config, web_mode=True)
-            assert provider._model_name == "gemini-2.5-flash"
+            assert provider.route.model == "gemini/gemini-2.5-flash"
 
     def test_gemini_pro_uses_registry_default(self):
         """get_provider with gemini-pro and no model_name uses gemini-2.5-pro."""
         config = {"llm": {"provider": "gemini-pro", "mode": "production"}}
-        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}), patch("google.genai.Client"):
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
             provider = get_provider(config, web_mode=True)
-            assert provider._model_name == "gemini-2.5-pro"
+            assert provider.route.model == "gemini/gemini-2.5-pro"
 
     def test_user_model_overrides_registry(self):
         """User's model_name in config takes priority over registry default."""
@@ -239,18 +200,17 @@ class TestGetProviderReadsRegistry:
                 "model_name": "gemini-1.5-flash",
             }
         }
-        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}), patch("google.genai.Client"):
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
             provider = get_provider(config, web_mode=True)
-            assert provider._model_name == "gemini-1.5-flash"
+            assert provider.route.model == "gemini/gemini-1.5-flash"
 
     def test_gemini_3_pro_uses_own_registry(self):
         """gemini-3-pro uses its own registry entry (not alias to gemini-pro)."""
         config = {"llm": {"provider": "gemini-3-pro", "mode": "production"}}
-        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}), patch("google.genai.Client"):
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
             provider = get_provider(config, web_mode=True)
-            assert isinstance(provider, GeminiProvider)
-            # Should use gemini-3-pro's own default model
-            assert provider._model_name == "gemini-3-pro-preview"
+            assert isinstance(provider, LiteLLMProvider)
+            assert provider.route.model == "gemini/gemini-3-pro-preview"
 
     def test_gemini_accepts_api_key_from_config(self):
         """Gemini provider accepts api_key from llm config (not just env var)."""
@@ -261,12 +221,11 @@ class TestGetProviderReadsRegistry:
                 "api_key": "config-key",
             }
         }
-        # Make sure no env var is set
         old_key = os.environ.pop("GEMINI_API_KEY", None)
         try:
-            with patch("google.genai.Client") as MockClient:
-                provider = get_provider(config, web_mode=True)
-                assert isinstance(provider, GeminiProvider)
+            provider = get_provider(config, web_mode=True)
+            assert isinstance(provider, LiteLLMProvider)
+            assert provider.route.resolved_api_key() == "config-key"
         finally:
             if old_key:
                 os.environ["GEMINI_API_KEY"] = old_key
@@ -293,13 +252,13 @@ class TestGetProviderInfo:
         pro = [p for p in info if p["key"] == "gemini-pro"][0]
         assert "Pro" in pro["label"]
 
-    def test_vertex_unavailable_message_updated(self):
-        """Vertex AI shows google-genai message if unavailable."""
-        with patch("src.llm_provider._GENAI_AVAILABLE", False):
+    def test_vertex_unavailable_message_when_auth_missing(self):
+        """Vertex AI says google-auth is missing when it cannot be imported."""
+        with patch("src.llm_provider._google_auth_available", return_value=False):
             info = get_provider_info({"llm": {}})
             vertex = [p for p in info if p["key"] == "vertex"][0]
-            if not vertex["available"]:
-                assert "google-genai" in vertex["reason"]
+            assert vertex["available"] is False
+            assert "google-auth" in vertex["reason"]
 
 
 class TestTestProviderEndpoint:

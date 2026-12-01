@@ -1,0 +1,47 @@
+# Model routes for QuizWeaver's gateway (see docs/adr/0002-model-gateway.md).
+#
+# A route is one way to reach a model, tagged with the data policy that
+# applies to it:
+#
+#   local           Runs on this computer or your own server. Nothing leaves
+#                   your network. Free.
+#   zero-retention  A cloud model under an agreement that the provider stores
+#                   nothing and trains on nothing. Only tag a route this way
+#                   if your school or district actually has that agreement.
+#   standard        An ordinary cloud API under the provider's normal terms.
+#
+# Each kind of request (quiz generation, rubric, ...) declares the least
+# private policy it may use; the gateway refuses anything below it.
+#
+# Pick a route with `llm.route: <name>` in config.yaml. Add or override
+# routes under `llm.routes` there. Never put API keys in this file: use
+# api_key_env and keep the key in .env.
+
+routes:
+  local-ollama:
+    label: "Ollama on this computer"
+    policy: local
+    model: ollama_chat/llama3.1:8b
+    api_base: http://localhost:11434
+
+  cloud-gemini-flash:
+    label: "Gemini 2.5 Flash (Gemini API)"
+    policy: standard
+    model: gemini/gemini-2.5-flash
+    api_key_env: GEMINI_API_KEY
+
+  cloud-claude-sonnet:
+    label: "Claude Sonnet (Anthropic API)"
+    policy: standard
+    model: anthropic/claude-sonnet-4-20250514
+    api_key_env: ANTHROPIC_API_KEY
+
+  # Example of a zero-retention route. Vertex AI does not train on your
+  # prompts; zero data retention needs a separate agreement with Google.
+  # Uncomment and set the policy only if that agreement is in place.
+  # vertex-gemini-zdr:
+  #   label: "Gemini on Vertex AI (zero-retention agreement)"
+  #   policy: zero-retention
+  #   model: vertex_ai/gemini-2.5-flash
+  #   vertex_project: your-project-id
+  #   vertex_location: us-central1

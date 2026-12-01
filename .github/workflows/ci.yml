@@ -29,7 +29,9 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install dependencies
-        run: pip install -r requirements.txt pytest-cov
+        run: |
+          pip install --require-hashes -r requirements.lock
+          pip install pytest-cov
       - name: Run tests
         run: python -m pytest --cov=src --cov-report=term-missing --cov-report=xml --tb=short -q
         env:

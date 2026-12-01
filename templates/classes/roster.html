@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Roster: {{ class_obj.name }} - QuizWeaver{% endblock %}
+
+{% block content %}
+<h1>Roster for {{ class_obj.name }}</h1>
+
+<div class="glass-box-subsection">
+    <p><strong>Why QuizWeaver asks for this:</strong> the privacy guard uses these names to find and remove them from anything sent to a language model. If a name slips into a lesson note or a prompt, the model sees "Student A" instead, and the real name is put back in the result on your screen.</p>
+    <p>These names stay in QuizWeaver's database on this computer. They are never sent to a model provider, and there is no way to switch redaction off for them.</p>
+</div>
+
+<form method="POST" action="/classes/{{ class_obj.id }}/roster" class="form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+    <div class="form-group">
+        <label for="roster">Student names, one per line <span class="help-tip" data-tip="Full names work best. Single first or last names of 3+ letters are also matched when capitalized.">?</span></label>
+        <textarea id="roster" name="roster" rows="14" autocomplete="off" spellcheck="false">{{ roster|join('\n') }}</textarea>
+    </div>
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Save Roster</button>
+        <a href="/classes/{{ class_obj.id }}" class="btn btn-secondary">Back to Class</a>
+        <a href="/settings/privacy" class="btn btn-secondary">Test the Privacy Guard</a>
+    </div>
+</form>
+{% endblock %}

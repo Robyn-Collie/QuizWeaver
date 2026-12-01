@@ -177,7 +177,7 @@ Return ONLY the JSON object, no markdown.
         regen_config = {**config, "llm": {**config.get("llm", {}), "provider": quiz_provider}}
 
     try:
-        provider = get_provider(regen_config, web_mode=True)
+        provider = get_provider(regen_config, web_mode=True, task="question_regen")
         response_text = provider.generate([prompt], json_mode=True)
     except Exception as e:
         logger.error("regenerate_question: LLM call failed: %s", e)

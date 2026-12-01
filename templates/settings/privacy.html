@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Privacy Guard - QuizWeaver{% endblock %}
+
+{% block content %}
+<h1>Privacy Guard</h1>
+
+<div class="glass-box-subsection">
+    <p>Every request QuizWeaver sends to a language model goes through the privacy guard first. It is a fixed set of rules, not a model, so it behaves the same way every time. It removes:</p>
+    <ul>
+        <li>names on your class rosters (set them on each class's Roster page)</li>
+        <li>email addresses and phone numbers</li>
+        <li>ID-like numbers (long digit runs, or numbers labelled "ID", "student #", "lunch #")</li>
+        <li>street addresses</li>
+        <li>anything on your never-send list below</li>
+    </ul>
+    <p>Each one is swapped for a placeholder such as "Student A" or "[EMAIL-1]". The model only sees the placeholder. QuizWeaver puts the real value back in the result on your screen, and the quiz's "How This Quiz Was Generated" panel lists what was replaced.</p>
+</div>
+
+<h2>Never-send list</h2>
+<form method="POST" action="/settings/privacy" class="form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+    <input type="hidden" name="action" value="save"/>
+    <div class="form-group">
+        <label for="never_send">Words or phrases to always remove, one per line <span class="help-tip" data-tip="For example your school's name, a nickname, a team name, or a local landmark that identifies your class.">?</span></label>
+        <textarea id="never_send" name="never_send" rows="8" autocomplete="off" spellcheck="false">{{ never_send|join('\n') }}</textarea>
+    </div>
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Save List</button>
+    </div>
+</form>
+
+<h2>Try it</h2>
+<p>Paste some text to see exactly what the guard would send. Nothing on this page is sent anywhere.</p>
+<form method="POST" action="/settings/privacy" class="form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+    <input type="hidden" name="action" value="check"/>
+    <div class="form-group">
+        <label for="sample">Text to check</label>
+        <textarea id="sample" name="sample" rows="6" maxlength="5000" spellcheck="false">{{ sample }}</textarea>
+    </div>
+    <div class="form-actions">
+        <button type="submit" class="btn btn-secondary">Show What Would Be Sent</button>
+    </div>
+</form>
+
+{% if preview %}
+<div class="glass-box-subsection" id="privacy-preview">
+    <h3>What the model would see</h3>
+    <pre class="privacy-preview-text">{{ preview.text }}</pre>
+    {% if preview.summary.total %}
+    <ul class="glass-box-params">
+        {% for p in preview.summary.placeholders %}
+        <li><strong>{{ p.placeholder }}</strong>: {{ p.reason }}</li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p>Nothing private was found in this text.</p>
+    {% endif %}
+</div>
+{% endif %}
+{% endblock %}

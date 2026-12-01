@@ -78,6 +78,27 @@
         </div>
         {% endif %}
 
+        {# Privacy guard: what was removed before anything left this computer #}
+        {% set pg = generation_metadata.prompt_summary.privacy_redactions if generation_metadata.prompt_summary else none %}
+        {% if pg %}
+        <div class="glass-box-subsection" id="privacy-guard-summary">
+            <h2>Privacy Guard</h2>
+            {% if pg.total %}
+            <p>Before sending, QuizWeaver replaced {{ pg.total }} private value{{ 's' if pg.total != 1 }} across {{ pg.guarded_calls }} request{{ 's' if pg.guarded_calls != 1 }}. Real names were put back in the questions you see here; the model only saw the placeholders.</p>
+            <ul class="glass-box-params">
+                {% for p in pg.placeholders %}
+                <li><strong>{{ p.placeholder }}</strong>: {{ p.reason }}</li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p>No names, emails, phone numbers, ID numbers, addresses or never-send terms were found in the {{ pg.guarded_calls }} request{{ 's' if pg.guarded_calls != 1 }} sent for this quiz.</p>
+            {% endif %}
+            {% if pg.unscanned_parts %}
+            <p class="text-muted">{{ pg.unscanned_parts }} image{{ 's' if pg.unscanned_parts != 1 }} went with the request. The guard checks text only, so images are not scanned.</p>
+            {% endif %}
+        </div>
+        {% endif %}
+
         {# BL-040: Pipeline Metrics #}
         {% if generation_metadata.metrics %}
         <div class="glass-box-subsection">

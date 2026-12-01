@@ -17,4 +17,4 @@ jobs:
       - name: Bandit security scan
         run: bandit -r src/ -ll --format json -o bandit-report.json || true
       - name: pip-audit dependency check
-        run: pip install -r requirements.txt && pip-audit || true
+        run: pip install --require-hashes -r requirements.lock && pip-audit || true

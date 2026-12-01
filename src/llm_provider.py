@@ -1,3 +1,13 @@
+"""Language-model provider layer.
+
+``LLMProvider.generate()`` is the only way to send a prompt: it runs the
+privacy guard (ADR 0001), then the provider's ``_generate()``. There are two
+providers: ``MockLLMProvider`` for zero-cost demos and tests, and
+``LiteLLMProvider``, which reaches every real model through LiteLLM behind
+the policy-routed gateway in ``src/model_gateway.py`` (ADR 0002).
+"""
+
+import base64
 import logging
 import mimetypes
 import os
@@ -5,8 +15,13 @@ import time
 from abc import ABC, abstractmethod
 from typing import Any
 
+# Keep LiteLLM offline at import time: use its bundled model price map instead
+# of fetching one from GitHub. A local-first tool should not phone home.
+os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+
 # Provider name constants
 PROVIDER_MOCK = "mock"
+PROVIDER_OLLAMA = "ollama"
 PROVIDER_GEMINI = "gemini"
 PROVIDER_VERTEX = "vertex"
 PROVIDER_ANTHROPIC = "anthropic"
@@ -55,22 +70,6 @@ def _log_api_call(
     )
 
 
-# Check if google-genai SDK is available (lazy import in provider classes)
-try:
-    from google import genai as _genai_module
-
-    _GENAI_AVAILABLE = True
-except ImportError:
-    _GENAI_AVAILABLE = False
-
-try:
-    import anthropic as _anthropic_module
-
-    _ANTHROPIC_AVAILABLE = True
-except ImportError:
-    _ANTHROPIC_AVAILABLE = False
-
-
 class ProviderError(Exception):
     """Raised when an LLM provider fails with a user-understandable error.
 
@@ -88,64 +87,46 @@ class ProviderError(Exception):
         super().__init__(user_message)
 
 
-def _classify_provider_error(e: Exception, provider_name: str) -> ProviderError:
-    """Convert a raw provider exception into a ProviderError with actionable guidance."""
-    msg = str(e)
-    lower = msg.lower()
-
-    if "401" in msg or "unauthorized" in lower or ("invalid" in lower and "key" in lower):
-        return ProviderError(
+def _error_for_code(code: str, provider_name: str, raw: str = "") -> ProviderError:
+    """Plain-language error, with what to do next, for one error class."""
+    messages = {
+        "auth": (
             f"Authentication failed for {provider_name}. Your API key may be incorrect or expired. "
-            "Go to Settings > Setup Wizard to update it.",
-            provider_name=provider_name,
-            error_code="auth",
-        )
-    if "403" in msg or "forbidden" in lower or "permission" in lower:
-        return ProviderError(
+            "Go to Settings > Setup Wizard to update it."
+        ),
+        "permission": (
             f"Access denied by {provider_name}. Your API key may not have permission for this model. "
-            "Check your provider account settings or try a different model.",
-            provider_name=provider_name,
-            error_code="permission",
-        )
-    if "404" in msg or "not found" in lower:
-        return ProviderError(
+            "Check your provider account settings or try a different model."
+        ),
+        "not_found": (
             f"Model not found on {provider_name}. The model name may be incorrect or unavailable in your region. "
-            "Go to Settings to check the model name.",
-            provider_name=provider_name,
-            error_code="not_found",
-        )
-    if "429" in msg or "rate" in lower or "quota" in lower or "resource" in lower and "exhaust" in lower:
-        return ProviderError(
+            "Go to Settings to check the model name."
+        ),
+        "rate_limit": (
             f"Rate limit or quota exceeded on {provider_name}. Wait a moment and try again, "
-            "or check your billing/quota at your provider's dashboard.",
-            provider_name=provider_name,
-            error_code="rate_limit",
-        )
-    if "timeout" in lower or "timed out" in lower or "deadline" in lower:
-        return ProviderError(
+            "or check your billing/quota at your provider's dashboard."
+        ),
+        "timeout": (
             f"{provider_name} took too long to respond. Check your internet connection and try again. "
-            "For large quizzes, consider reducing the question count.",
-            provider_name=provider_name,
-            error_code="timeout",
-        )
-    if "connection" in lower or "refused" in lower or "unreachable" in lower or "dns" in lower:
-        return ProviderError(
+            "For large quizzes, consider reducing the question count."
+        ),
+        "connection": (
             f"Could not connect to {provider_name}. Check your internet connection. "
-            "If using a local provider (Ollama), make sure it is running.",
-            provider_name=provider_name,
-            error_code="connection",
-        )
-    if "billing" in lower or "payment" in lower:
-        return ProviderError(
+            "If using a local provider (Ollama), make sure it is running."
+        ),
+        "billing": (
             f"Billing issue with {provider_name}. Check that your account has an active payment method "
-            "and sufficient credits.",
-            provider_name=provider_name,
-            error_code="billing",
-        )
-
-    # Fallback: include the raw error but wrap it in guidance
+            "and sufficient credits."
+        ),
+        "context_window": (
+            f"The request was too long for this {provider_name} model. Try fewer questions, "
+            "shorter lesson notes, or a model with a larger context window."
+        ),
+    }
+    if code in messages:
+        return ProviderError(messages[code], provider_name=provider_name, error_code=code)
     return ProviderError(
-        f"{provider_name} error: {msg}. "
+        f"{provider_name} error: {raw}. "
         "If this persists, try switching to a different provider in Settings, "
         "or use Mock mode for cost-free testing.",
         provider_name=provider_name,
@@ -153,25 +134,155 @@ def _classify_provider_error(e: Exception, provider_name: str) -> ProviderError:
     )
 
 
+def _classify_provider_error(e: Exception, provider_name: str) -> ProviderError:
+    """Convert a raw provider exception into a ProviderError with actionable guidance.
+
+    LiteLLM exception types are checked first; anything else falls back to
+    matching the error text.
+    """
+    if isinstance(e, ProviderError):
+        return e
+    try:
+        import litellm
+
+        typed = [
+            (litellm.ContextWindowExceededError, "context_window"),
+            (litellm.AuthenticationError, "auth"),
+            (litellm.PermissionDeniedError, "permission"),
+            (litellm.NotFoundError, "not_found"),
+            (litellm.RateLimitError, "rate_limit"),
+            (litellm.Timeout, "timeout"),
+            (litellm.APIConnectionError, "connection"),
+        ]
+        for exc_type, code in typed:
+            if isinstance(e, exc_type):
+                return _error_for_code(code, provider_name, str(e))
+    except ImportError:
+        pass
+
+    msg = str(e)
+    lower = msg.lower()
+    if "401" in msg or "unauthorized" in lower or ("invalid" in lower and "key" in lower):
+        return _error_for_code("auth", provider_name)
+    if "403" in msg or "forbidden" in lower or "permission" in lower:
+        return _error_for_code("permission", provider_name)
+    if "404" in msg or "not found" in lower:
+        return _error_for_code("not_found", provider_name)
+    if "429" in msg or "rate" in lower or "quota" in lower or ("resource" in lower and "exhaust" in lower):
+        return _error_for_code("rate_limit", provider_name)
+    if "timeout" in lower or "timed out" in lower or "deadline" in lower:
+        return _error_for_code("timeout", provider_name)
+    if "connection" in lower or "refused" in lower or "unreachable" in lower or "dns" in lower:
+        return _error_for_code("connection", provider_name)
+    if "billing" in lower or "payment" in lower:
+        return _error_for_code("billing", provider_name)
+    return _error_for_code("unknown", provider_name, msg)
+
+
+class RoutePolicyError(ProviderError):
+    """The selected route is less private than the task allows."""
+
+    def __init__(self, route, task: str, required: str):
+        from src.model_gateway import POLICY_DESCRIPTIONS
+
+        super().__init__(
+            f"This task ({task.replace('_', ' ')}) may only use a {required} model, but '{route.label}' is "
+            f"{route.policy}. {POLICY_DESCRIPTIONS[required]} Choose a {required} model in Settings, "
+            "or use Mock mode.",
+            provider_name=route.name,
+            error_code="route_policy",
+        )
+        self.route = route
+        self.task = task
+        self.required = required
+
+
+class BudgetExceededError(ProviderError):
+    """The teacher's monthly cap would be exceeded by this request."""
+
+    def __init__(self, spent: float, cap: float, no_ledger: bool = False):
+        if no_ledger:
+            message = (
+                f"A monthly model budget of ${cap:.2f} is set, but QuizWeaver cannot find its usage records "
+                "to check it, so it did not send this request. Mock mode and local models still work."
+            )
+        else:
+            message = (
+                f"You have reached this month's model budget (${spent:.2f} of ${cap:.2f}). "
+                "Mock mode and local models still work. To keep using cloud models, raise your cap in Settings."
+            )
+        super().__init__(message, provider_name="gateway", error_code="budget")
+        self.spent = spent
+        self.cap = cap
+
+
+class PrivacyGuardBypassError(TypeError):
+    """Raised when a provider subclass tries to override the guarded ``generate``."""
+
+
 class LLMProvider(ABC):
     """
     Abstract base class for a generic LLM provider.
-    This defines the interface that all concrete providers must implement.
+
+    ``generate()`` is final: it runs the privacy guard on every text part,
+    hands the redacted prompt to the subclass's ``_generate()``, and restores
+    pseudonyms in the reply. Subclasses implement ``_generate()`` only; a
+    subclass that defines ``generate`` is rejected when the class is created,
+    so no provider can be reached without the guard.
     """
 
-    @abstractmethod
+    provider_label = "unknown"
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        if "generate" in cls.__dict__:
+            raise PrivacyGuardBypassError(
+                f"{cls.__name__} overrides LLMProvider.generate(), which would skip the privacy guard. "
+                "Implement _generate() instead."
+            )
+
+    @property
+    def privacy_guard(self):
+        """The guard for this provider. Pattern rules only until one is attached."""
+        guard = getattr(self, "_privacy_guard", None)
+        if guard is None:
+            from src.privacy_guard import PrivacyGuard
+
+            guard = PrivacyGuard()
+            self._privacy_guard = guard
+        return guard
+
+    @privacy_guard.setter
+    def privacy_guard(self, guard):
+        self._privacy_guard = guard
+
     def generate(self, prompt_parts: list, json_mode: bool = False) -> str:
         """
-        Generates content based on a list of prompt parts (text and images).
+        Generate content from a list of prompt parts (text and images).
+
+        Every text part is redacted before it reaches ``_generate()``; the
+        reply has its pseudonyms restored. What was redacted is recorded in
+        the redaction log for the prompt summary.
 
         Args:
             prompt_parts (list): A list containing strings and/or image objects.
             json_mode (bool): Whether to force JSON output.
 
         Returns:
-            str: The generated text from the language model.
+            str: The generated text, with real names restored.
         """
-        pass
+        from src.privacy_guard import record_redaction
+
+        safe_parts, session = self.privacy_guard.redact_parts(list(prompt_parts))
+        record_redaction(self.provider_label, session.summary())
+        response = self._generate(safe_parts, json_mode=json_mode)
+        if isinstance(response, str):
+            return session.restore(response, json_safe=json_mode)
+        return response
+
+    @abstractmethod
+    def _generate(self, prompt_parts: list, json_mode: bool = False) -> str:
+        """Send an already-redacted prompt to the provider. Call ``generate()``, not this."""
 
     @abstractmethod
     def prepare_image_context(self, image_path: str) -> Any:
@@ -188,190 +299,13 @@ class LLMProvider(ABC):
         pass
 
 
-class GeminiProvider(LLMProvider):
-    """
-    Concrete implementation of the LLMProvider for Google's Gemini models
-    using the unified google-genai SDK.
-    Handles both Gemini Flash and Gemini Pro — model is specified per-instance.
-    """
-
-    def __init__(self, api_key: str, model_name: str = "gemini-2.5-flash"):
-        """
-        Initialize the Gemini provider with API credentials.
-
-        Args:
-            api_key: Google Gemini API key for authentication
-            model_name: Name of the Gemini model to use (default: gemini-2.5-flash)
-        """
-        from google import genai
-
-        self.client = genai.Client(api_key=api_key)
-        self._model_name = model_name
-
-    def generate(self, prompt_parts: list, json_mode: bool = False) -> str:
-        """
-        Generate content using the Gemini API.
-
-        Args:
-            prompt_parts: List of prompt components (text strings and/or image objects)
-            json_mode: If True, configures the model to return JSON-formatted output
-
-        Returns:
-            Generated text response from the model, or empty JSON array on error
-        """
-        start_time = time.time()
-        prompt_text = " ".join(str(p) for p in prompt_parts if isinstance(p, str))
-        try:
-            config = {}
-            if json_mode:
-                config["response_mime_type"] = "application/json"
-
-            response = self.client.models.generate_content(
-                model=self._model_name,
-                contents=prompt_parts,
-                config=config if config else None,
-            )
-
-            duration_ms = int((time.time() - start_time) * 1000)
-            input_tokens = 0
-            output_tokens = 0
-
-            # Log cost if token metadata available
-            try:
-                from src.cost_tracking import log_api_call
-
-                usage = getattr(response, "usage_metadata", None)
-                if usage:
-                    input_tokens = getattr(usage, "prompt_token_count", 0)
-                    output_tokens = getattr(usage, "candidates_token_count", 0)
-                    log_api_call(
-                        "gemini",
-                        self._model_name,
-                        input_tokens,
-                        output_tokens,
-                    )
-            except Exception:
-                pass
-
-            result_text = response.text
-            _log_api_call(
-                "gemini", self._model_name, prompt_text, result_text, input_tokens, output_tokens, duration_ms
-            )
-            return result_text
-        except Exception as e:
-            duration_ms = int((time.time() - start_time) * 1000)
-            _log_api_call("gemini", self._model_name, prompt_text, "", 0, 0, duration_ms, error=str(e))
-            raise _classify_provider_error(e, "Gemini") from e
-
-    def prepare_image_context(self, image_path: str) -> Any:
-        """
-        Upload an image file to Gemini API for use in multimodal prompts.
-
-        Args:
-            image_path: Path to the image file to upload
-
-        Returns:
-            Gemini file object that can be passed to generate()
-        """
-        return self.client.files.upload(file=image_path)
-
-
-class VertexAIProvider(LLMProvider):
-    """
-    Concrete implementation of the LLMProvider for Google Cloud Vertex AI models
-    using the unified google-genai SDK with vertexai=True.
-    """
-
-    def __init__(self, project_id: str, location: str, model_name: str = "gemini-2.5-flash"):
-        """
-        Initialize the Vertex AI provider with Google Cloud credentials.
-
-        Args:
-            project_id: Google Cloud project ID
-            location: Google Cloud region (e.g., 'us-central1')
-            model_name: Name of the Vertex AI model to use (default: gemini-2.5-flash)
-
-        Raises:
-            ImportError: If google-genai is not installed
-        """
-        if not _GENAI_AVAILABLE:
-            raise ImportError("The Google AI library is not installed. Run: pip install google-genai")
-
-        from google import genai
-
-        self.client = genai.Client(vertexai=True, project=project_id, location=location)
-        self._model_name = model_name
-
-    def generate(self, prompt_parts: list, json_mode: bool = False) -> str:
-        """
-        Generate content using the Vertex AI API.
-
-        Args:
-            prompt_parts: List of prompt components (text strings and/or image objects)
-            json_mode: If True, configures the model to return JSON-formatted output
-
-        Returns:
-            Generated text response from the model, or empty JSON object on error
-        """
-        try:
-            config = {}
-            if json_mode:
-                config["response_mime_type"] = "application/json"
-
-            response = self.client.models.generate_content(
-                model=self._model_name,
-                contents=prompt_parts,
-                config=config if config else None,
-            )
-
-            # Log cost if token metadata available
-            try:
-                from src.cost_tracking import log_api_call
-
-                usage = getattr(response, "usage_metadata", None)
-                if usage:
-                    log_api_call(
-                        "vertex",
-                        self._model_name,
-                        getattr(usage, "prompt_token_count", 0),
-                        getattr(usage, "candidates_token_count", 0),
-                    )
-            except Exception:
-                pass
-
-            return response.text
-        except Exception as e:
-            raise _classify_provider_error(e, "Vertex AI") from e
-
-    def prepare_image_context(self, image_path: str) -> Any:
-        """
-        Load an image file as bytes for Vertex AI multimodal prompts.
-
-        Args:
-            image_path: Path to the image file to load
-
-        Returns:
-            Dict with mime_type and data suitable for the Vertex AI API
-
-        Raises:
-            ValueError: If the file is not a valid image or MIME type cannot be determined
-        """
-        mime_type, _ = mimetypes.guess_type(image_path)
-        if not mime_type or not mime_type.startswith("image/"):
-            raise ValueError(f"Could not determine image MIME type or it's not an image: {image_path}")
-
-        from google.genai import types
-
-        with open(image_path, "rb") as f:
-            image_bytes = f.read()
-        return types.Part.from_bytes(data=image_bytes, mime_type=mime_type)
-
-
 class MockLLMProvider(LLMProvider):
     """
     Mock implementation of LLMProvider for cost-free development and testing.
     Returns fabricated but realistic responses without making external API calls.
     """
+
+    provider_label = "mock"
 
     def __init__(self):
         """Initialize mock provider (no API keys needed)."""
@@ -380,7 +314,7 @@ class MockLLMProvider(LLMProvider):
         self._get_mock_response = get_mock_response
         self._call_count = 0
 
-    def generate(self, prompt_parts: list, json_mode: bool = False) -> str:
+    def _generate(self, prompt_parts: list, json_mode: bool = False) -> str:
         """
         Generate fabricated content based on prompt context.
 
@@ -412,84 +346,124 @@ class MockLLMProvider(LLMProvider):
         return f"<MockImage: {image_path}>"
 
 
-class OpenAICompatibleProvider(LLMProvider):
+class LiteLLMProvider(LLMProvider):
+    """Every real model, through one client: LiteLLM, behind the gateway.
+
+    The route says which model and what data policy applies. Before each call
+    the gateway checks the teacher's monthly cap; after it, tokens, cost and
+    latency go to the usage ledger, the cost log and the audit log.
     """
-    LLM provider for any OpenAI-compatible API.
-    Works with OpenAI, Anthropic, Mistral, Ollama, OpenRouter, vLLM, LiteLLM, etc.
-    """
 
-    def __init__(self, api_key: str, base_url: str, model_name: str = "gpt-4o"):
-        """
-        Initialize the OpenAI-compatible provider.
+    provider_label = "litellm"
 
-        Args:
-            api_key: API key for authentication
-            base_url: Base URL of the OpenAI-compatible API (e.g., https://api.openai.com/v1)
-            model_name: Model name to use (e.g., gpt-4o, mistral-large, llama3)
-        """
-        from openai import OpenAI
+    def __init__(self, route, config=None, task: str = "general", teacher_id=None):
+        self.route = route
+        self.task = task
+        self.teacher_id = teacher_id
+        self._config = config or {}
+        self._model_name = route.model
+        self.provider_label = route.name
+        llm = self._config.get("llm", {}) or {}
+        self.timeout = float(llm.get("timeout_seconds", 120))
+        self.num_retries = int(llm.get("num_retries", 2))
 
-        self.client = OpenAI(api_key=api_key, base_url=base_url)
-        self._model_name = model_name
+    def _completion_kwargs(self, prompt_parts: list, json_mode: bool) -> dict:
+        content = []
+        for part in prompt_parts:
+            if isinstance(part, str):
+                content.append({"type": "text", "text": part})
+            elif isinstance(part, dict) and part.get("type") in ("text", "image_url"):
+                content.append(part)
+            # Unknown part types are skipped, as before.
+        messages = [{"role": "user", "content": content}]
+        kwargs: dict = {
+            "model": self.route.model,
+            "messages": messages,
+            "timeout": self.timeout,
+            "num_retries": self.num_retries,
+            "drop_params": True,
+        }
+        if json_mode:
+            messages.insert(0, {"role": "system", "content": "Respond only with valid JSON."})
+            kwargs["response_format"] = {"type": "json_object"}
+        if self.route.api_base:
+            kwargs["api_base"] = self.route.api_base
+        api_key = self.route.resolved_api_key()
+        if api_key:
+            kwargs["api_key"] = api_key
+        for key, value in self.route.extra.items():
+            if value is not None:
+                kwargs[key] = value
+        return kwargs
 
-    def generate(self, prompt_parts: list, json_mode: bool = False) -> str:
-        """
-        Generate content using an OpenAI-compatible API.
+    def _cost(self, response, input_tokens: int, output_tokens: int) -> float:
+        if self.route.is_free:
+            return 0.0
+        from src.cost_tracking import estimate_cost
 
-        Args:
-            prompt_parts: List of prompt components (text strings and/or image dicts)
-            json_mode: If True, request JSON-formatted output
-
-        Returns:
-            Generated text response, or empty JSON on error
-        """
         try:
-            content_parts = []
-            for part in prompt_parts:
-                if isinstance(part, str):
-                    content_parts.append({"type": "text", "text": part})
-                elif isinstance(part, dict) and part.get("type") == "image_url":
-                    content_parts.append(part)
-                # Skip unknown types gracefully
+            import litellm
 
-            messages = [{"role": "user", "content": content_parts}]
-            kwargs = {"model": self._model_name, "messages": messages}
-            if json_mode:
-                kwargs["response_format"] = {"type": "json_object"}
+            cost = float(litellm.completion_cost(completion_response=response) or 0.0)
+        except Exception:
+            cost = 0.0
+        # A cloud call is never free: if LiteLLM has no price for this model,
+        # fall back to QuizWeaver's own estimate rather than record $0.
+        return cost if cost > 0 else estimate_cost(self.route.model.split("/", 1)[-1], input_tokens, output_tokens)
 
-            response = self.client.chat.completions.create(**kwargs)
+    def _generate(self, prompt_parts: list, json_mode: bool = False) -> str:
+        import litellm
 
-            # Log cost if usage data available
-            try:
-                from src.cost_tracking import log_api_call
+        from src.cost_tracking import estimate_cost, estimate_tokens, log_api_call
+        from src.model_gateway import check_budget, policy_allows, record_usage, required_policy
 
-                usage = response.usage
-                if usage:
-                    log_api_call(
-                        "openai-compatible",
-                        self._model_name,
-                        getattr(usage, "prompt_tokens", 0),
-                        getattr(usage, "completion_tokens", 0),
-                    )
-            except Exception:
-                pass
+        # Re-check the data policy at send time, not only when the provider
+        # was built, in case the task changed since.
+        required = required_policy(self.task, self._config)
+        if not policy_allows(self.route.policy, required):
+            raise RoutePolicyError(self.route, self.task, required)
 
-            return response.choices[0].message.content
+        prompt_text = " ".join(p for p in prompt_parts if isinstance(p, str))
+        if not self.route.is_free:
+            est = estimate_cost(self.route.model.split("/", 1)[-1], estimate_tokens(prompt_text), 0)
+            check_budget(self._config, self.route, self.teacher_id, estimated_cost=est)
+
+        start = time.time()
+        try:
+            response = litellm.completion(**self._completion_kwargs(prompt_parts, json_mode))
         except Exception as e:
-            raise _classify_provider_error(e, "OpenAI-compatible") from e
+            duration_ms = int((time.time() - start) * 1000)
+            _log_api_call(self.route.name, self.route.model, prompt_text, "", 0, 0, duration_ms, error=str(e))
+            raise _classify_provider_error(e, self.route.label or self.route.name) from e
+
+        duration_ms = int((time.time() - start) * 1000)
+        choices = getattr(response, "choices", None) or []
+        if not choices:
+            _log_api_call(self.route.name, self.route.model, prompt_text, "", 0, 0, duration_ms, error="empty reply")
+            raise _error_for_code("unknown", self.route.label or self.route.name, "the model returned no answer")
+        text = choices[0].message.content or ""
+        usage = getattr(response, "usage", None)
+        input_tokens = int(getattr(usage, "prompt_tokens", 0) or 0) if usage else 0
+        output_tokens = int(getattr(usage, "completion_tokens", 0) or 0) if usage else 0
+        cost = self._cost(response, input_tokens, output_tokens)
+
+        try:
+            record_usage(
+                self._config, self.route, self.task, self.teacher_id, input_tokens, output_tokens, cost, duration_ms
+            )
+        except Exception:
+            # The call is already paid for: keep the answer, and log loudly.
+            logging.getLogger(__name__).warning("Could not record model usage for budgets", exc_info=True)
+        if usage:
+            try:
+                log_api_call(self.route.name, self.route.model, input_tokens, output_tokens)
+            except Exception:
+                logging.getLogger(__name__).debug("cost log write failed", exc_info=True)
+        _log_api_call(self.route.name, self.route.model, prompt_text, text, input_tokens, output_tokens, duration_ms)
+        return text
 
     def prepare_image_context(self, image_path: str) -> Any:
-        """
-        Encode an image as a base64 data URL for OpenAI vision format.
-
-        Args:
-            image_path: Path to the image file
-
-        Returns:
-            Dict in OpenAI image_url format with base64-encoded data
-        """
-        import base64
-
+        """Encode an image as a base64 data URL (OpenAI format; LiteLLM translates per provider)."""
         mime_type, _ = mimetypes.guess_type(image_path)
         if not mime_type:
             mime_type = "image/png"
@@ -498,285 +472,138 @@ class OpenAICompatibleProvider(LLMProvider):
         return {"type": "image_url", "image_url": {"url": f"data:{mime_type};base64,{b64}"}}
 
 
-class AnthropicProvider(LLMProvider):
-    """
-    LLM provider for Anthropic's Claude models via the direct API.
-    Requires an ANTHROPIC_API_KEY.
-    """
-
-    def __init__(self, api_key: str, model_name: str = "claude-sonnet-4-20250514"):
-        """
-        Initialize the Anthropic provider with API credentials.
-
-        Args:
-            api_key: Anthropic API key for authentication
-            model_name: Name of the Claude model to use
-        """
-        if not _ANTHROPIC_AVAILABLE:
-            raise ImportError("The Anthropic library is not installed. Run: pip install anthropic")
-        import anthropic
-
-        self.client = anthropic.Anthropic(api_key=api_key)
-        self._model_name = model_name
-
-    def generate(self, prompt_parts: list, json_mode: bool = False) -> str:
-        """
-        Generate content using the Anthropic Messages API.
-
-        Args:
-            prompt_parts: List of prompt components (text strings and/or image dicts)
-            json_mode: If True, prepend a system prompt requesting JSON output
-
-        Returns:
-            Generated text response from the model, or empty JSON on error
-        """
-        try:
-            content_parts = []
-            for part in prompt_parts:
-                if isinstance(part, str):
-                    content_parts.append({"type": "text", "text": part})
-                elif isinstance(part, dict) and part.get("type") == "image":
-                    content_parts.append(part)
-                # Skip unknown types gracefully
-
-            kwargs = {
-                "model": self._model_name,
-                "messages": [{"role": "user", "content": content_parts}],
-                "max_tokens": 8192,
-            }
-            if json_mode:
-                kwargs["system"] = "Respond only with valid JSON."
-
-            response = self.client.messages.create(**kwargs)
-
-            # Log cost if usage data available
-            try:
-                from src.cost_tracking import log_api_call
-
-                usage = response.usage
-                if usage:
-                    log_api_call(
-                        "anthropic",
-                        self._model_name,
-                        getattr(usage, "input_tokens", 0),
-                        getattr(usage, "output_tokens", 0),
-                    )
-            except Exception:
-                pass
-
-            return response.content[0].text
-        except Exception as e:
-            raise _classify_provider_error(e, "Anthropic") from e
-
-    def prepare_image_context(self, image_path: str) -> Any:
-        """
-        Encode an image as base64 in Anthropic's vision format.
-
-        Args:
-            image_path: Path to the image file
-
-        Returns:
-            Dict in Anthropic image format with base64-encoded data
-        """
-        import base64
-
-        mime_type, _ = mimetypes.guess_type(image_path)
-        if not mime_type:
-            mime_type = "image/png"
-        with open(image_path, "rb") as f:
-            b64 = base64.b64encode(f.read()).decode()
-        return {
-            "type": "image",
-            "source": {
-                "type": "base64",
-                "media_type": mime_type,
-                "data": b64,
-            },
-        }
-
-
-class VertexAnthropicProvider(LLMProvider):
-    """
-    LLM provider for Claude models via Google Cloud Vertex AI Model Garden.
-    Uses GCP application-default credentials (no API key needed).
-    """
-
-    def __init__(self, project_id: str, location: str, model_name: str = "claude-sonnet-4@20250514"):
-        """
-        Initialize the Vertex AI Claude provider with GCP credentials.
-
-        Args:
-            project_id: Google Cloud project ID
-            location: Google Cloud region (e.g., 'us-east5')
-            model_name: Name of the Claude model on Vertex AI
-        """
-        if not _ANTHROPIC_AVAILABLE:
-            raise ImportError("The Anthropic library is not installed. Run: pip install anthropic[vertex]")
-        from anthropic import AnthropicVertex
-
-        self.client = AnthropicVertex(project_id=project_id, region=location)
-        self._model_name = model_name
-
-    def generate(self, prompt_parts: list, json_mode: bool = False) -> str:
-        """
-        Generate content using Claude via Vertex AI.
-
-        Args:
-            prompt_parts: List of prompt components (text strings and/or image dicts)
-            json_mode: If True, prepend a system prompt requesting JSON output
-
-        Returns:
-            Generated text response from the model, or empty JSON on error
-        """
-        try:
-            content_parts = []
-            for part in prompt_parts:
-                if isinstance(part, str):
-                    content_parts.append({"type": "text", "text": part})
-                elif isinstance(part, dict) and part.get("type") == "image":
-                    content_parts.append(part)
-
-            kwargs = {
-                "model": self._model_name,
-                "messages": [{"role": "user", "content": content_parts}],
-                "max_tokens": 8192,
-            }
-            if json_mode:
-                kwargs["system"] = "Respond only with valid JSON."
-
-            response = self.client.messages.create(**kwargs)
-
-            # Log cost if usage data available
-            try:
-                from src.cost_tracking import log_api_call
-
-                usage = response.usage
-                if usage:
-                    log_api_call(
-                        "vertex-anthropic",
-                        self._model_name,
-                        getattr(usage, "input_tokens", 0),
-                        getattr(usage, "output_tokens", 0),
-                    )
-            except Exception:
-                pass
-
-            return response.content[0].text
-        except Exception as e:
-            raise _classify_provider_error(e, "Vertex AI (Claude)") from e
-
-    def prepare_image_context(self, image_path: str) -> Any:
-        """
-        Encode an image as base64 in Anthropic's vision format.
-
-        Args:
-            image_path: Path to the image file
-
-        Returns:
-            Dict in Anthropic image format with base64-encoded data
-        """
-        import base64
-
-        mime_type, _ = mimetypes.guess_type(image_path)
-        if not mime_type:
-            mime_type = "image/png"
-        with open(image_path, "rb") as f:
-            b64 = base64.b64encode(f.read()).decode()
-        return {
-            "type": "image",
-            "source": {
-                "type": "base64",
-                "media_type": mime_type,
-                "data": b64,
-            },
-        }
-
-
 # --- Provider Registry ---
-# Metadata about available providers for UI display and configuration.
-# default_model: the model used when user hasn't set llm.model_name.
-# Update these defaults when Google/OpenAI deprecate model versions.
+# Metadata for the provider picker and for building a gateway route from a
+# legacy ``llm.provider`` setting. ``litellm_prefix`` + model name is the
+# LiteLLM model string. ``policy`` is the default data-policy tag; a district
+# with a zero-retention agreement declares that in model_routes.yaml.
+# Update default_model when providers deprecate model versions.
 
 PROVIDER_REGISTRY = {
     "mock": {
         "label": "Mock (Development)",
         "description": "Zero-cost fabricated responses for testing",
         "category": "built-in",
+        "policy": "local",
+    },
+    "ollama": {
+        "label": "Ollama (Local)",
+        "description": "Free models running on this computer or your own server",
+        "category": "local",
+        "litellm_prefix": "ollama_chat",
+        "default_base_url": "http://localhost:11434",
+        "uses_base_url": True,
+        "default_model": "llama3.1:8b",
+        "policy": "local",
     },
     "gemini": {
         "label": "Google Gemini Flash",
         "description": "Fast, cost-effective model via Gemini API",
         "category": "built-in",
         "env_var": "GEMINI_API_KEY",
+        "key_name": "Gemini",
+        "litellm_prefix": "gemini",
         "default_model": "gemini-2.5-flash",
+        "policy": "standard",
     },
     "gemini-pro": {
         "label": "Google Gemini Pro",
         "description": "Advanced model via Gemini API",
         "category": "built-in",
         "env_var": "GEMINI_API_KEY",
+        "key_name": "Gemini",
+        "litellm_prefix": "gemini",
         "default_model": "gemini-2.5-pro",
+        "policy": "standard",
     },
     "gemini-3-flash": {
         "label": "Google Gemini 3 Flash",
         "description": "Latest generation fast model (preview)",
         "category": "built-in",
         "env_var": "GEMINI_API_KEY",
+        "key_name": "Gemini",
+        "litellm_prefix": "gemini",
         "default_model": "gemini-3-flash-preview",
+        "policy": "standard",
     },
     "gemini-3-pro": {
         "label": "Google Gemini 3 Pro",
         "description": "Latest generation advanced model (preview)",
         "category": "built-in",
         "env_var": "GEMINI_API_KEY",
+        "key_name": "Gemini",
+        "litellm_prefix": "gemini",
         "default_model": "gemini-3-pro-preview",
+        "policy": "standard",
     },
     "vertex": {
         "label": "Google Vertex AI",
         "description": "Enterprise Gemini via Google Cloud",
         "category": "built-in",
         "requires_config": ["vertex_project_id", "vertex_location"],
+        "litellm_prefix": "vertex_ai",
         "default_model": "gemini-2.5-flash",
+        "policy": "standard",
     },
     "anthropic": {
         "label": "Anthropic Claude",
         "description": "Claude Sonnet via Anthropic API",
         "category": "built-in",
         "env_var": "ANTHROPIC_API_KEY",
+        "key_name": "Anthropic",
+        "litellm_prefix": "anthropic",
         "default_model": "claude-sonnet-4-20250514",
+        "policy": "standard",
     },
     "vertex-anthropic": {
         "label": "Vertex AI (Claude)",
         "description": "Claude via Google Cloud Vertex AI",
         "category": "built-in",
         "requires_config": ["vertex_project_id", "vertex_location"],
+        "litellm_prefix": "vertex_ai",
         "default_model": "claude-sonnet-4@20250514",
+        "policy": "standard",
     },
     "openai": {
         "label": "OpenAI",
         "description": "GPT-4o, GPT-4, etc. via OpenAI API",
         "category": "openai-compatible",
         "env_var": "OPENAI_API_KEY",
+        "key_name": "OpenAI",
+        "litellm_prefix": "openai",
         "default_base_url": "https://api.openai.com/v1",
         "default_model": "gpt-4o",
+        "policy": "standard",
     },
     "openai-compatible": {
         "label": "Custom (OpenAI-Compatible)",
         "description": "Any OpenAI-compatible API (Ollama, Mistral, OpenRouter, etc.)",
         "category": "openai-compatible",
+        "litellm_prefix": "openai",
+        "uses_base_url": True,
         "default_model": "default",
+        "policy": "standard",
     },
 }
 
-# Backward-compat aliases: old provider names → current names
+# Backward-compat aliases: old provider names -> current names
 _PROVIDER_ALIASES = {
-    # No aliases for gemini-3-flash / gemini-3-pro — they have their own registry entries
+    # No aliases for gemini-3-flash / gemini-3-pro -- they have their own registry entries
 }
 
 
 def _resolve_provider_name(name):
     """Resolve backward-compatible provider aliases."""
     return _PROVIDER_ALIASES.get(name, name)
+
+
+def _google_auth_available() -> bool:
+    try:
+        import google.auth  # noqa: F401
+
+        return True
+    except ImportError:
+        return False
 
 
 def get_provider_info(config):
@@ -787,7 +614,7 @@ def get_provider_info(config):
         config: Application configuration dictionary
 
     Returns:
-        List of dicts with keys: key, label, description, available, reason
+        List of dicts with keys: key, label, description, available, reason, policy
     """
     llm_config = config.get("llm", {})
     current_provider = _resolve_provider_name(llm_config.get("provider", "mock"))
@@ -799,13 +626,13 @@ def get_provider_info(config):
             "description": meta["description"],
             "available": True,
             "reason": "",
+            "policy": meta.get("policy", "standard"),
         }
 
-        if key == "mock":
-            # Always available
+        if key in ("mock", "ollama"):
+            # Always listed as available; Ollama gives a clear error if it is not running
             pass
         elif meta.get("env_var"):
-            # Check provider-specific env var first
             env_val = os.getenv(meta["env_var"]) or ""
             # Only fall back to shared api_key if this IS the currently selected provider
             if not env_val and key == current_provider:
@@ -813,22 +640,12 @@ def get_provider_info(config):
             if not env_val:
                 info["available"] = False
                 info["reason"] = f"Set {meta['env_var']} or enter API key in settings"
-        elif key == "vertex":
-            if not _GENAI_AVAILABLE:
+        elif meta.get("requires_config"):
+            if not _google_auth_available():
                 info["available"] = False
-                info["reason"] = "google-genai not installed"
+                info["reason"] = "google-auth not installed"
             else:
-                for cfg_key in meta.get("requires_config", []):
-                    if not llm_config.get(cfg_key):
-                        info["available"] = False
-                        info["reason"] = f"Missing config: {cfg_key}"
-                        break
-        elif key == "vertex-anthropic":
-            if not _ANTHROPIC_AVAILABLE:
-                info["available"] = False
-                info["reason"] = "anthropic package not installed"
-            else:
-                for cfg_key in meta.get("requires_config", []):
+                for cfg_key in meta["requires_config"]:
                     if not llm_config.get(cfg_key):
                         info["available"] = False
                         info["reason"] = f"Missing config: {cfg_key}"
@@ -843,63 +660,100 @@ def get_provider_info(config):
     return result
 
 
-# A factory function to get the correct provider based on configuration
-def get_provider(config, web_mode=False):
-    """
-    Factory function to instantiate the correct LLM provider based on config.
+def _select_route(config):
+    """The route this config asks for: a named ``llm.route``, else the legacy provider."""
+    from src.model_gateway import available_routes, legacy_route
 
-    Includes cost control mechanism: prompts user for approval when using real APIs
-    in development mode. Automatically falls back to MockLLMProvider if user declines.
+    llm_config = config.get("llm", {}) or {}
+    route_name = llm_config.get("route")
+    if route_name:
+        routes = available_routes(config)
+        if route_name not in routes:
+            raise ValueError(
+                f"Unknown model route '{route_name}'. Check model_routes.yaml or llm.routes in config.yaml."
+            )
+        return routes[route_name]
+    legacy = dict(config)
+    legacy["llm"] = {**llm_config, "provider": _resolve_provider_name(llm_config.get("provider", "mock"))}
+    return legacy_route(legacy, PROVIDER_REGISTRY)
+
+
+def _check_route_credentials(route, config):
+    """Raise the same plain-language errors the old adapters raised."""
+    llm_config = config.get("llm", {}) or {}
+    meta = PROVIDER_REGISTRY.get(route.name, {})
+    if meta.get("env_var") and not route.resolved_api_key():
+        raise ValueError(
+            f"No {meta.get('key_name', route.label)} API key found. Go to Settings > Setup Wizard to enter your "
+            f"API key, or set the {meta['env_var']} environment variable."
+        )
+    if route.api_key_env and not route.resolved_api_key():
+        raise ValueError(
+            f"The model route '{route.label or route.name}' needs an API key in the {route.api_key_env} "
+            "environment variable. Add it to your .env file."
+        )
+    if meta.get("requires_config"):
+        if not _google_auth_available():
+            raise ImportError("Google Cloud authentication is not installed. Run: pip install google-auth")
+        if not llm_config.get("vertex_project_id") or not llm_config.get("vertex_location"):
+            label = "Vertex AI (Claude)" if route.name == "vertex-anthropic" else "Vertex AI"
+            raise ValueError(
+                f"{label} requires a Google Cloud Project ID and Region. Go to Settings to enter these, "
+                "or use the Setup Wizard for step-by-step guidance."
+            )
+    if route.name == "openai-compatible" and not route.api_base:
+        raise ValueError(
+            "No API endpoint URL configured for your custom provider. Go to Settings and enter the Base URL "
+            "(e.g., http://localhost:11434/v1 for Ollama)."
+        )
+
+
+def _mock_route():
+    from src.model_gateway import POLICY_LOCAL, Route
+
+    return Route(name="mock", model="mock", policy=POLICY_LOCAL, label="Mock (Development)")
+
+
+def get_provider(config, web_mode=False, task="general", teacher_id=None):
+    """Return a guarded provider for *task*, reached through the model gateway.
+
+    Steps, in order:
+
+    1. Pick the route: ``llm.route`` from model_routes.yaml/config, or the
+       legacy ``llm.provider`` mapped through ``PROVIDER_REGISTRY``.
+    2. Refuse the route if it is less private than *task* allows
+       (``RoutePolicyError``).
+    3. In development mode on the CLI, ask before spending real money
+       (declining switches to Mock).
+    4. Attach the privacy guard built from stored rosters and the never-send
+       list (ADR 0001).
 
     Args:
-        config: Application configuration dictionary containing 'llm' settings with:
-            - provider: One of 'mock', 'gemini', 'gemini-pro', 'vertex',
-                       'openai', 'openai-compatible'
-            - mode: 'development' or 'production' (affects approval gate)
-            - model_name: Name of model to use (provider-specific)
-            - vertex_project_id: Required for Vertex AI provider
-            - vertex_location: Required for Vertex AI provider
-            - api_key: API key for OpenAI/custom providers
-            - base_url: Base URL for OpenAI-compatible providers
-        web_mode: If True, skip interactive input() approval gate (for web UI)
+        config: Application configuration dictionary.
+        web_mode: If True, skip the interactive input() approval gate.
+        task: Request type (see ``model_gateway.TASK_POLICIES``).
+        teacher_id: User id for budget caps; defaults to the logged-in teacher.
 
     Returns:
-        LLMProvider: Instance of the appropriate provider class
+        LLMProvider: ``MockLLMProvider`` or ``LiteLLMProvider``.
 
     Raises:
-        ValueError: If provider is unsupported, missing API keys, or missing config values
-        ImportError: If Vertex AI selected but google-genai not installed
+        RoutePolicyError: The route is below the task's data policy.
+        ValueError: Unknown provider or route, or a missing API key or setting.
     """
-    provider_name = config.get("llm", {}).get("provider", "mock")
-    llm_config = config.get("llm", {})
+    from src.model_gateway import get_current_teacher, policy_allows, required_policy
+    from src.privacy_guard import build_guard
 
-    # Resolve backward-compatible aliases (e.g., gemini-3-pro → gemini-pro)
-    provider_name = _resolve_provider_name(provider_name)
+    route = _select_route(config)
+    required = required_policy(task, config)
+    if not policy_allows(route.policy, required):
+        raise RoutePolicyError(route, task, required)
 
-    # Read default model from registry
-    registry_entry = PROVIDER_REGISTRY.get(provider_name, {})
-    default_model = registry_entry.get("default_model", "default")
-
-    # User's model_name always takes priority over registry default
-    model_name = llm_config.get("model_name") or default_model
-
-    # Check if using real provider and warn user
-    real_providers = [
-        "gemini",
-        "gemini-pro",
-        "gemini-3-flash",
-        "gemini-3-pro",
-        "vertex",
-        "anthropic",
-        "vertex-anthropic",
-        "openai",
-        "openai-compatible",
-    ]
-    if provider_name in real_providers:
-        mode = llm_config.get("mode", "development")
+    if not route.is_free:
+        mode = config.get("llm", {}).get("mode", "development")
         if mode == "development" and not web_mode:
             print("\n[WARNING] Using real API - costs will be incurred!")
-            print(f"   Provider: {provider_name}")
+            print(f"   Provider: {route.name}")
             print("   To use cost-free mock provider, set llm.provider: 'mock' in config.yaml")
             print("   Continue with real API? (yes/no): ", end="")
 
@@ -908,85 +762,22 @@ def get_provider(config, web_mode=False):
                 response = input().strip().lower()
                 if response != "yes":
                     print("\n   Switching to mock provider for cost-free development.")
-                    provider_name = "mock"
+                    route = _mock_route()
             except (EOFError, KeyboardInterrupt):
                 print("\n   No input received. Switching to mock provider.")
-                provider_name = "mock"
+                route = _mock_route()
 
-    if provider_name == "mock":
-        return MockLLMProvider()
-    elif provider_name in ("gemini", "gemini-pro", "gemini-3-flash", "gemini-3-pro"):
-        api_key = os.getenv("GEMINI_API_KEY") or llm_config.get("api_key", "")
-        if not api_key:
-            raise ValueError(
-                "No Gemini API key found. Go to Settings > Setup Wizard to enter your API key, or set the GEMINI_API_KEY environment variable."
-            )
-        return GeminiProvider(
-            api_key=api_key,
-            model_name=model_name,
-        )
-    elif provider_name == "vertex":
-        if not _GENAI_AVAILABLE:
-            raise ImportError("The Google AI library is not installed. Run: pip install google-genai")
-        project_id = llm_config.get("vertex_project_id")
-        location = llm_config.get("vertex_location")
-        if not project_id or not location:
-            raise ValueError(
-                "Vertex AI requires a Google Cloud Project ID and Region. Go to Settings to enter these, or use the Setup Wizard for step-by-step guidance."
-            )
-        return VertexAIProvider(
-            project_id=project_id,
-            location=location,
-            model_name=model_name,
-        )
-    elif provider_name == "anthropic":
-        api_key = os.getenv("ANTHROPIC_API_KEY") or llm_config.get("api_key", "")
-        if not api_key:
-            raise ValueError(
-                "No Anthropic API key found. Go to Settings > Setup Wizard to enter your API key, or set the ANTHROPIC_API_KEY environment variable."
-            )
-        return AnthropicProvider(
-            api_key=api_key,
-            model_name=model_name,
-        )
-    elif provider_name == "vertex-anthropic":
-        if not _ANTHROPIC_AVAILABLE:
-            raise ImportError("The Anthropic library is not installed. Run: pip install anthropic[vertex]")
-        project_id = llm_config.get("vertex_project_id")
-        location = llm_config.get("vertex_location")
-        if not project_id or not location:
-            raise ValueError(
-                "Vertex AI (Claude) requires a Google Cloud Project ID and Region. Go to Settings to enter these, or use the Setup Wizard for step-by-step guidance."
-            )
-        return VertexAnthropicProvider(
-            project_id=project_id,
-            location=location,
-            model_name=model_name,
-        )
-    elif provider_name == "openai":
-        api_key = os.getenv("OPENAI_API_KEY") or llm_config.get("api_key", "")
-        if not api_key:
-            raise ValueError(
-                "No OpenAI API key found. Go to Settings > Setup Wizard to enter your API key, or set the OPENAI_API_KEY environment variable."
-            )
-        return OpenAICompatibleProvider(
-            api_key=api_key,
-            base_url="https://api.openai.com/v1",
-            model_name=model_name,
-        )
-    elif provider_name == "openai-compatible":
-        api_key = llm_config.get("api_key", "")
-        base_url = llm_config.get("base_url", "")
-        if not base_url:
-            raise ValueError(
-                "No API endpoint URL configured for your custom provider. Go to Settings and enter the Base URL (e.g., http://localhost:11434/v1 for Ollama)."
-            )
-        return OpenAICompatibleProvider(
-            api_key=api_key or "no-key",
-            base_url=base_url,
-            model_name=model_name,
-        )
+    if route.is_mock:
+        provider = MockLLMProvider()
     else:
-        raise ValueError(
-            f"Unsupported provider: '{provider_name}'. Go to Settings to choose a supported provider (Gemini, Anthropic, OpenAI, Vertex AI, or Mock)."
+        _check_route_credentials(route, config)
+        provider = LiteLLMProvider(
+            route,
+            config=config,
+            task=task,
+            teacher_id=teacher_id if teacher_id is not None else get_current_teacher(),
         )
+    provider.route = route
+    provider.task = task
+    provider.privacy_guard = build_guard(config)
+    return provider

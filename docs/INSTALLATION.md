@@ -7,7 +7,7 @@ A step-by-step guide for getting QuizWeaver running on your computer. No program
 ## What You'll Need
 
 - **A computer** running Windows 10 or newer, macOS 10.15 (Catalina) or newer, or Linux
-- **Python 3.9 or newer** (free -- we'll walk you through installing it)
+- **Python 3.10 or newer** (free -- we'll walk you through installing it)
 - **An internet connection** for the first-time setup (to download the software libraries QuizWeaver depends on)
 - **About 5 minutes** of your time
 

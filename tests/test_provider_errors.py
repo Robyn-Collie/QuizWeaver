@@ -12,16 +12,16 @@ Verifies:
 
 import json
 import os
+import sys
 import tempfile
+from pathlib import Path
 from unittest.mock import patch
 
+import httpx
 import pytest
 
 from src.llm_provider import (
-    AnthropicProvider,
     ProviderError,
-    VertexAIProvider,
-    VertexAnthropicProvider,
     _classify_provider_error,
     get_provider,
 )
@@ -151,28 +151,97 @@ class TestUnsupportedProviderMessage:
 
 
 class TestImportErrorMessages:
-    """ImportError messages give pip install instructions."""
+    """Missing optional dependencies give pip install instructions.
+
+    Since the model gateway, only Vertex routes need an extra package
+    (google-auth). Anthropic and OpenAI no longer need their vendor SDKs.
+    """
 
     def test_vertex_import_error_mentions_pip_install(self):
-        config = {"llm": {"provider": "vertex", "mode": "production"}}
-        with patch("src.llm_provider._GENAI_AVAILABLE", False):
-            with pytest.raises(ImportError, match="pip install google-genai"):
+        config = {"llm": {"provider": "vertex", "mode": "production", "vertex_project_id": "p", "vertex_location": "l"}}
+        with patch("src.llm_provider._google_auth_available", return_value=False):
+            with pytest.raises(ImportError, match="pip install google-auth"):
                 get_provider(config, web_mode=True)
 
-    def test_anthropic_init_import_error_mentions_pip_install(self):
-        with patch("src.llm_provider._ANTHROPIC_AVAILABLE", False):
-            with pytest.raises(ImportError, match="pip install anthropic"):
-                AnthropicProvider(api_key="test-key")
+    def test_vertex_anthropic_import_error_mentions_pip_install(self):
+        config = {
+            "llm": {
+                "provider": "vertex-anthropic",
+                "mode": "production",
+                "vertex_project_id": "p",
+                "vertex_location": "l",
+            }
+        }
+        with patch("src.llm_provider._google_auth_available", return_value=False):
+            with pytest.raises(ImportError, match="pip install google-auth"):
+                get_provider(config, web_mode=True)
 
-    def test_vertex_anthropic_init_import_error_mentions_pip_install(self):
-        with patch("src.llm_provider._ANTHROPIC_AVAILABLE", False):
-            with pytest.raises(ImportError, match=r"pip install anthropic\[vertex\]"):
-                VertexAnthropicProvider(project_id="proj", location="us-east5")
+    def test_anthropic_route_needs_no_vendor_sdk(self, fake_litellm):
+        config = {"llm": {"provider": "anthropic", "mode": "production", "api_key": "k"}}
+        with patch.dict(sys.modules, {"anthropic": None}):
+            get_provider(config, web_mode=True).generate(["Hi"])
+        assert fake_litellm.calls
 
-    def test_vertex_ai_init_import_error_mentions_pip_install(self):
-        with patch("src.llm_provider._GENAI_AVAILABLE", False):
-            with pytest.raises(ImportError, match="pip install google-genai"):
-                VertexAIProvider(project_id="proj", location="us-central1")
+    def test_openai_route_needs_no_vendor_import_in_src(self):
+        """Only LiteLLM talks to providers; src/ imports no vendor SDK."""
+        src = Path(__file__).resolve().parent.parent / "src"
+        offenders = []
+        for path in src.rglob("*.py"):
+            text = path.read_text(encoding="utf-8")
+            for sdk in (
+                "import anthropic",
+                "from anthropic",
+                "from openai",
+                "import openai",
+                "from google import genai",
+            ):
+                if sdk in text:
+                    offenders.append(f"{path.name}: {sdk}")
+        assert not offenders, offenders
+
+
+class TestClassifyLiteLLMErrors:
+    """LiteLLM's typed exceptions map to the same teacher-facing messages."""
+
+    @pytest.mark.parametrize(
+        "make_exc,code,phrase",
+        [
+            (lambda l: l.AuthenticationError("bad key", "gemini", "m"), "auth", "API key"),
+            (
+                lambda l: l.PermissionDeniedError(
+                    "no", "gemini", "m", httpx.Response(403, request=httpx.Request("POST", "http://x"))
+                ),
+                "permission",
+                "permission",
+            ),
+            (lambda l: l.NotFoundError("missing", "m", "gemini"), "not_found", "model name"),
+            (lambda l: l.RateLimitError("slow down", "gemini", "m"), "rate_limit", "try again"),
+            (lambda l: l.Timeout("slow", "m", "gemini"), "timeout", "too long"),
+            (lambda l: l.APIConnectionError("down", "ollama", "m"), "connection", "Ollama"),
+            (lambda l: l.ContextWindowExceededError("too long", "m", "gemini"), "context_window", "too long"),
+        ],
+    )
+    def test_typed_exception_maps_to_code(self, make_exc, code, phrase):
+        import litellm
+
+        err = _classify_provider_error(make_exc(litellm), "Gemini")
+        assert err.error_code == code
+        assert phrase in err.user_message
+        assert "Gemini" in err.user_message
+
+    def test_provider_error_passes_through(self):
+        original = ProviderError("already friendly", provider_name="x", error_code="budget")
+        assert _classify_provider_error(original, "Gemini") is original
+
+    def test_generate_maps_litellm_error(self, fake_litellm):
+        import litellm
+
+        fake_litellm.error = litellm.RateLimitError("429", "gemini", "m")
+        config = {"llm": {"provider": "gemini", "mode": "production", "api_key": "k"}}
+        with pytest.raises(ProviderError) as exc:
+            get_provider(config, web_mode=True).generate(["Hi"])
+        assert exc.value.error_code == "rate_limit"
+        assert "Google Gemini Flash" in exc.value.user_message
 
 
 # ---------------------------------------------------------------------------

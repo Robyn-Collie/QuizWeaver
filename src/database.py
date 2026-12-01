@@ -94,6 +94,7 @@ class Class(Base):
     quizzes = relationship("Quiz", back_populates="class_obj")
     performance_data = relationship("PerformanceData", back_populates="class_obj")
     study_sets = relationship("StudySet", back_populates="class_obj")
+    roster_entries = relationship("RosterEntry", back_populates="class_obj", cascade="all, delete-orphan")
 
 
 class LessonLog(Base):
@@ -535,6 +536,64 @@ class StandardExcerpt(Base):
     # Relationships
     standard = relationship("Standard", back_populates="excerpts")
     source_document = relationship("SourceDocument", back_populates="excerpts")
+
+
+class RosterEntry(Base):
+    """A student name on a class roster, kept only so the privacy guard can redact it.
+
+    Roster names never leave the machine: every outbound language-model
+    request is scanned and these names are swapped for pseudonyms
+    ("Student A") before sending.
+
+    Attributes:
+        id: Primary key.
+        class_id: Foreign key to the class section.
+        display_name: The name as the teacher would write it ("Maria Lopez").
+        created_at: When the entry was added.
+    """
+
+    __tablename__ = "roster_entries"
+    id = Column(Integer, primary_key=True)
+    class_id = Column(Integer, ForeignKey("classes.id", ondelete="CASCADE"), nullable=False)
+    display_name = Column(String, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    class_obj = relationship("Class", back_populates="roster_entries")
+
+
+class NeverSendTerm(Base):
+    """A teacher-chosen word or phrase the privacy guard always redacts.
+
+    Attributes:
+        id: Primary key.
+        term: The exact text to redact (matched case-insensitively, whole word).
+        created_at: When the term was added.
+    """
+
+    __tablename__ = "never_send_terms"
+    id = Column(Integer, primary_key=True)
+    term = Column(String, nullable=False, unique=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class GatewayUsage(Base):
+    """One language-model request recorded by the model gateway.
+
+    Used for per-teacher monthly budget caps and for the Model Lab's cost and
+    latency comparisons. Holds no prompt or response text.
+    """
+
+    __tablename__ = "gateway_usage"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    route = Column(String, nullable=False)
+    model = Column(String, nullable=False)
+    policy = Column(String, nullable=False)
+    task = Column(String, nullable=False)
+    input_tokens = Column(Integer, default=0)
+    output_tokens = Column(Integer, default=0)
+    cost_usd = Column(Float, default=0.0)
+    latency_ms = Column(Integer, default=0)
+    created_at = Column(DateTime, default=datetime.utcnow)
 
 
 def get_database_url(db_path=None, url=None):

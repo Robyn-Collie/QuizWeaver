@@ -126,6 +126,26 @@ def create_app(config=None):
     init_db(engine)
     app.config["DB_ENGINE"] = engine
 
+    @app.before_request
+    def bind_teacher_for_gateway():
+        """Tell the model gateway whose budget this request spends."""
+        from flask import session as flask_session
+
+        from src.model_gateway import set_current_teacher
+
+        g.gateway_teacher_token = set_current_teacher(flask_session.get("user_id"))
+
+    @app.teardown_request
+    def unbind_teacher_for_gateway(exception):
+        from src.model_gateway import _current_teacher
+
+        token = g.pop("gateway_teacher_token", None)
+        if token is not None:
+            try:
+                _current_teacher.reset(token)
+            except ValueError:
+                _current_teacher.set(None)  # token from another context
+
     @app.teardown_appcontext
     def close_db_session(exception):
         """Close the database session at the end of each request."""

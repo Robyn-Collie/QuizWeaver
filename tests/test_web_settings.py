@@ -8,7 +8,7 @@ Tests cover:
 - Provider transparency on quiz detail
 - get_provider() web_mode parameter
 - get_provider_info() availability checking
-- OpenAICompatibleProvider class
+- OpenAI-compatible routes (checked at the litellm.completion boundary)
 """
 
 import json
@@ -21,8 +21,8 @@ import pytest
 from src.database import Base, Class, Question, Quiz, get_engine, get_session
 from src.llm_provider import (
     PROVIDER_REGISTRY,
+    LiteLLMProvider,
     MockLLMProvider,
-    OpenAICompatibleProvider,
     get_provider,
     get_provider_info,
 )
@@ -304,10 +304,8 @@ class TestGetProviderWebMode:
                 "api_key": "sk-test",
             }
         }
-        # Patch OpenAI client to avoid real API calls
-        with patch("openai.OpenAI"):
-            provider = get_provider(config, web_mode=True)
-            assert isinstance(provider, OpenAICompatibleProvider)
+        provider = get_provider(config, web_mode=True)
+        assert isinstance(provider, LiteLLMProvider)
 
     def test_cli_mode_prompts_for_input(self):
         """web_mode=False (default) prompts for input on real providers."""
@@ -326,9 +324,10 @@ class TestGetProviderWebMode:
     def test_web_mode_true_with_env_openai_key(self):
         """web_mode=True reads OPENAI_API_KEY from env for openai provider."""
         config = {"llm": {"provider": "openai", "mode": "development"}}
-        with patch.dict(os.environ, {"OPENAI_API_KEY": "sk-env-test"}), patch("openai.OpenAI"):
+        with patch.dict(os.environ, {"OPENAI_API_KEY": "sk-env-test"}):
             provider = get_provider(config, web_mode=True)
-            assert isinstance(provider, OpenAICompatibleProvider)
+            assert isinstance(provider, LiteLLMProvider)
+            assert provider.route.resolved_api_key() == "sk-env-test"
 
 
 # ============================================================
@@ -407,111 +406,68 @@ class TestGetProviderInfo:
 
 
 # ============================================================
-# OpenAICompatibleProvider Unit Tests
+# OpenAI-compatible route tests (LiteLLM boundary)
 # ============================================================
 
 
-class TestOpenAICompatibleProvider:
-    """Tests for the OpenAICompatibleProvider class."""
+class TestOpenAICompatibleRoute:
+    """OpenAI-compatible servers are openai/ LiteLLM routes with an api_base.
 
-    def test_constructs_proper_messages_format(self):
+    These replace the OpenAICompatibleProvider unit tests; the same request
+    details are checked at the litellm.completion boundary.
+    """
+
+    CONFIG = {
+        "llm": {
+            "provider": "openai-compatible",
+            "mode": "production",
+            "api_key": "test-key",
+            "base_url": "https://api.example.org/v1",
+            "model_name": "gpt-4o",
+        }
+    }
+
+    def test_constructs_proper_messages_format(self, fake_litellm):
         """generate() builds proper OpenAI messages format."""
-        with patch("openai.OpenAI") as MockOpenAI:
-            mock_client = MagicMock()
-            mock_response = MagicMock()
-            mock_response.choices = [MagicMock()]
-            mock_response.choices[0].message.content = '{"questions": []}'
-            mock_response.usage = None
-            mock_client.chat.completions.create.return_value = mock_response
-            MockOpenAI.return_value = mock_client
+        fake_litellm.reply = '{"questions": []}'
+        result = get_provider(self.CONFIG, web_mode=True).generate(["Hello, generate a quiz"], json_mode=True)
 
-            provider = OpenAICompatibleProvider(
-                api_key="test-key",
-                base_url="https://api.openai.com/v1",
-                model_name="gpt-4o",
-            )
-            result = provider.generate(["Hello, generate a quiz"], json_mode=True)
+        assert result == '{"questions": []}'
+        call = fake_litellm.last
+        assert call["model"] == "openai/gpt-4o"
+        assert call["api_base"] == "https://api.example.org/v1"
+        assert call["api_key"] == "test-key"
+        assert call["messages"][-1]["role"] == "user"
+        assert call["response_format"] == {"type": "json_object"}
 
-            assert result == '{"questions": []}'
-            call_kwargs = mock_client.chat.completions.create.call_args[1]
-            assert call_kwargs["model"] == "gpt-4o"
-            assert call_kwargs["messages"][0]["role"] == "user"
-            assert call_kwargs["response_format"] == {"type": "json_object"}
-
-    def test_generate_without_json_mode(self):
+    def test_generate_without_json_mode(self, fake_litellm):
         """generate() omits response_format when json_mode=False."""
-        with patch("openai.OpenAI") as MockOpenAI:
-            mock_client = MagicMock()
-            mock_response = MagicMock()
-            mock_response.choices = [MagicMock()]
-            mock_response.choices[0].message.content = "APPROVED"
-            mock_response.usage = None
-            mock_client.chat.completions.create.return_value = mock_response
-            MockOpenAI.return_value = mock_client
+        fake_litellm.reply = "APPROVED"
+        result = get_provider(self.CONFIG, web_mode=True).generate(["Critique this quiz"], json_mode=False)
+        assert result == "APPROVED"
+        assert "response_format" not in fake_litellm.last
 
-            provider = OpenAICompatibleProvider(
-                api_key="test-key",
-                base_url="https://api.openai.com/v1",
-                model_name="gpt-4o",
-            )
-            result = provider.generate(["Critique this quiz"], json_mode=False)
-
-            assert result == "APPROVED"
-            call_kwargs = mock_client.chat.completions.create.call_args[1]
-            assert "response_format" not in call_kwargs
-
-    def test_generate_handles_image_parts(self):
+    def test_generate_handles_image_parts(self, fake_litellm):
         """generate() passes through image_url dicts in prompt_parts."""
-        with patch("openai.OpenAI") as MockOpenAI:
-            mock_client = MagicMock()
-            mock_response = MagicMock()
-            mock_response.choices = [MagicMock()]
-            mock_response.choices[0].message.content = "[]"
-            mock_response.usage = None
-            mock_client.chat.completions.create.return_value = mock_response
-            MockOpenAI.return_value = mock_client
+        image_part = {"type": "image_url", "image_url": {"url": "data:image/png;base64,abc123"}}
+        get_provider(self.CONFIG, web_mode=True).generate(["Describe this image", image_part])
 
-            provider = OpenAICompatibleProvider(
-                api_key="test-key",
-                base_url="https://api.openai.com/v1",
-                model_name="gpt-4o",
-            )
-            image_part = {"type": "image_url", "image_url": {"url": "data:image/png;base64,abc123"}}
-            provider.generate(["Describe this image", image_part])
+        content = fake_litellm.last["messages"][-1]["content"]
+        assert len(content) == 2
+        assert content[0]["type"] == "text"
+        assert content[1]["type"] == "image_url"
 
-            call_kwargs = mock_client.chat.completions.create.call_args[1]
-            content = call_kwargs["messages"][0]["content"]
-            assert len(content) == 2
-            assert content[0]["type"] == "text"
-            assert content[1]["type"] == "image_url"
-
-    def test_generate_raises_provider_error_on_error(self):
+    def test_generate_raises_provider_error_on_error(self, fake_litellm):
         """generate() raises ProviderError on API errors."""
         from src.llm_provider import ProviderError
 
-        with patch("openai.OpenAI") as MockOpenAI:
-            mock_client = MagicMock()
-            mock_client.chat.completions.create.side_effect = Exception("API Error")
-            MockOpenAI.return_value = mock_client
-
-            provider = OpenAICompatibleProvider(
-                api_key="test-key",
-                base_url="https://api.openai.com/v1",
-                model_name="gpt-4o",
-            )
-            with pytest.raises(ProviderError):
-                provider.generate(["test"])
+        fake_litellm.error = Exception("API Error")
+        with pytest.raises(ProviderError):
+            get_provider(self.CONFIG, web_mode=True).generate(["test"])
 
     def test_prepare_image_context_returns_base64(self):
         """prepare_image_context() returns a base64 data URL dict."""
-        with patch("openai.OpenAI"):
-            provider = OpenAICompatibleProvider(
-                api_key="test-key",
-                base_url="https://api.openai.com/v1",
-                model_name="gpt-4o",
-            )
-
-        # Create a tiny test image file
+        provider = get_provider(self.CONFIG, web_mode=True)
         with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:
             f.write(b"\x89PNG\r\n\x1a\n" + b"\x00" * 100)
             temp_path = f.name
@@ -522,6 +478,14 @@ class TestOpenAICompatibleProvider:
             assert "data:image/png;base64," in result["image_url"]["url"]
         finally:
             os.unlink(temp_path)
+
+    def test_localhost_server_is_local_policy(self):
+        """An OpenAI-compatible server on this machine (Ollama, LM Studio) counts as local."""
+        config = {"llm": {**self.CONFIG["llm"], "base_url": "http://localhost:11434/v1"}}
+        assert get_provider(config, web_mode=True).route.policy == "local"
+
+    def test_remote_server_is_standard_policy(self):
+        assert get_provider(self.CONFIG, web_mode=True).route.policy == "standard"
 
 
 # ============================================================
