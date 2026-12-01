@@ -21,6 +21,7 @@ from flask import (
 )
 
 from src.classroom import get_class, list_classes
+from src.context_pack import get_pack, list_packs
 from src.cost_tracking import check_budget, estimate_pipeline_cost, get_cost_summary, get_monthly_total
 from src.database import Question, Quiz, Rubric
 from src.export import export_csv, export_docx, export_gift, export_pdf, export_qti, export_quizizz_csv
@@ -682,6 +683,12 @@ def quiz_generate(class_id):
         # Per-quiz provider override
         provider_override = request.form.get("provider", "").strip() or None
 
+        # Optional saved context pack (ADR 0004); it must belong to this class
+        raw_pack_id = request.form.get("context_pack_id", "").strip()
+        context_pack_id = int(raw_pack_id) if raw_pack_id.isdigit() else None
+        if raw_pack_id and (context_pack_id is None or get_pack(session, context_pack_id, class_id) is None):
+            abort(404)
+
         try:
             quiz = generate_quiz(
                 session,
@@ -697,6 +704,7 @@ def quiz_generate(class_id):
                 topics=topics,
                 content_text=content_text,
                 question_types=question_types,
+                context_pack_id=context_pack_id,
             )
         except ProviderError as pe:
             quiz = None
@@ -722,6 +730,7 @@ def quiz_generate(class_id):
                 providers=providers,
                 current_provider=current_provider,
                 last_provider=last_quiz_provider,
+                context_packs=list_packs(session, class_id),
                 error="Quiz generation failed. Check your provider settings and try again.",
             )
 
@@ -734,6 +743,7 @@ def quiz_generate(class_id):
         providers=providers,
         current_provider=current_provider,
         last_provider=last_quiz_provider,
+        context_packs=list_packs(session, class_id),
     )
 
 

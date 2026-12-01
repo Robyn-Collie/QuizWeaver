@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Context Builder: {{ class_obj.name }} - QuizWeaver{% endblock %}
+
+{% block content %}
+<h1>Context Builder: {{ class_obj.name }}</h1>
+
+<div class="glass-box-subsection">
+    <p><strong>Why this matters:</strong> a model given only "make a quiz on photosynthesis" guesses at grade, depth and wording. Each piece below fills one gap. Include what helps, leave out what doesn't, and check the meter: every token is sent (and, on paid models, paid for) on every request.</p>
+    <p>Class needs are for the class as a whole (for example "about a third are English learners"). Never describe one student here; QuizWeaver will refuse to save it.</p>
+</div>
+
+{% if problems %}
+<div class="alert alert-error" id="pack-problems">
+    <strong>This pack can't be saved yet:</strong>
+    <ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+<form method="POST" action="{% if pack.id %}/classes/{{ class_obj.id }}/context-packs/{{ pack.id }}{% else %}/classes/{{ class_obj.id }}/context-packs/new{% endif %}" class="form" id="context-pack-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+
+    <div class="form-group">
+        <label for="name">Pack name</label>
+        <input type="text" id="name" name="name" value="{{ pack.name }}" maxlength="120" required autocomplete="off">
+    </div>
+
+    <div class="form-group">
+        <label for="standard_codes">Standard codes <span class="help-tip" data-tip="Comma-separated, e.g. SOL 7.1, SOL 7.2. Use Refresh to pull each standard's text from the standards database.">?</span></label>
+        <input type="text" id="standard_codes" name="standard_codes" value="{{ pack.standard_codes|join(', ') }}" autocomplete="off">
+    </div>
+
+    {% for piece in pack.pieces %}
+    {% set m = meters[piece.kind] %}
+    <fieldset class="glass-box-subsection context-piece" id="piece-{{ piece.kind }}">
+        <legend><strong>{{ piece.label }}</strong></legend>
+        <p class="text-muted"><em>Why the model needs this:</em> {{ piece.why }}</p>
+        <p class="text-muted">Source: {{ piece.source }}</p>
+        <label><input type="checkbox" name="include_{{ piece.kind }}" value="1" {% if piece.included %}checked{% endif %}> Include in the prompt</label>
+        <textarea name="text_{{ piece.kind }}" rows="{{ 8 if piece.kind in ('standards', 'taught') else 4 }}" spellcheck="true" aria-label="{{ piece.label }}"
+            {% if piece.kind == 'class_needs' %}placeholder="{{ aggregate_hint }}"{% endif %}>{{ piece.text }}</textarea>
+        <p class="context-meter" data-kind="{{ piece.kind }}">
+            ~{{ "{:,}".format(m.tokens) }} tokens
+            {% if m.sent %}&middot; ${{ "%.5f"|format(m.cost) }} per request{% else %}&middot; not sent{% endif %}
+        </p>
+    </fieldset>
+    {% endfor %}
+
+    <div class="glass-box-subsection" id="context-total">
+        <h2>Total</h2>
+        <p>
+            ~{{ "{:,}".format(totals.total_tokens) }} tokens &middot; ${{ "%.5f"|format(totals.total_cost) }} per request
+            {% if totals.route %}on <strong>{{ totals.route.label }}</strong> ({{ totals.route.policy }}{% if totals.route.free %}, no cost{% endif %}){% endif %}.
+        </p>
+        <p class="text-muted">Token counts are estimates (about four characters per token). Quiz generation sends this context to the question writer and the reviewer, so a quiz usually pays for it two or more times.</p>
+    </div>
+
+    <div class="form-actions">
+        <button type="submit" name="action" value="preview" class="btn btn-secondary">Update Preview</button>
+        <button type="submit" name="action" value="refresh" class="btn btn-secondary" title="Re-read standards text and lesson tracking">Refresh from Class Data</button>
+        <button type="submit" name="action" value="save" class="btn btn-primary">Save Pack</button>
+        <a href="/classes/{{ class_obj.id }}/context-packs" class="btn btn-secondary">Back to Packs</a>
+    </div>
+</form>
+
+<div class="glass-box-subsection" id="context-preview">
+    <h2>Exactly what the model receives</h2>
+    {% if preview_error %}
+    <div class="alert alert-error">{{ preview_error }}</div>
+    {% elif preview and preview.sent %}
+    <p class="text-muted">After the privacy guard{% if preview.redactions.total %}: {{ preview.redactions.total }} value{{ 's' if preview.redactions.total != 1 }} replaced ({% for p in preview.redactions.placeholders %}{{ p.placeholder }}: {{ p.reason }}{% if not loop.last %}; {% endif %}{% endfor %}){% else %}: nothing private found{% endif %}.</p>
+    <pre class="context-preview-text">{{ preview.sent }}</pre>
+    {% else %}
+    <p>No pieces are included, so generation will use no class context.</p>
+    {% endif %}
+</div>
+{% endblock %}

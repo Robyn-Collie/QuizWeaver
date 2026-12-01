@@ -118,6 +118,13 @@ QuizWeaver is built on research-backed principles for responsible use of languag
 - **Per-teacher budgets** -- Each teacher can have a monthly cap; spending is recorded locally per request, and cloud calls stop at the cap while Mock and local models keep working
 - **Pinned and hash-checked** -- LiteLLM is pinned to an exact, vetted release and installed from a hash-locked file. See [ADR 0002](docs/adr/0002-model-gateway.md)
 
+### Context Builder
+- **See what the model is told** -- A model only knows what it is given. The Context Builder shows a class's context as separate pieces: grade and subject, the standards with their actual text from the standards database, what the class was taught (lesson log and knowledge depth), class needs described for the whole class, and your own notes
+- **Why each piece matters** -- Every piece carries a one-line reason the model needs it, so building context teaches context engineering
+- **Token and cost meters** -- Each piece and the total show estimated tokens and the input cost on the class's model route ($0 for Mock and local models)
+- **Exactly what is sent** -- Include or leave out pieces, edit the text, and preview the assembled section after the privacy guard has run
+- **Saved per class, reused everywhere** -- Save packs per class section and pick one when generating a quiz, a retake or a lesson plan; the Glass Box panel lists which pieces were used. Packs refuse roster names, contact details, ID numbers and per-student needs. CLI: `python main.py context-pack show|save|list|delete`. See [ADR 0004](docs/adr/0004-context-builder.md)
+
 ### AI Literacy & Transparency (Glass Box)
 - **Prompt Summary** -- After generation, teachers can see exactly what prompt was sent to the language model and what context was included
 - **Critic Feedback** -- When the quality critic rejects questions, rejection reasons are shown so teachers understand why
@@ -334,6 +341,7 @@ QuizWeaver/
 | `/classes` | List all classes with lesson/quiz stats |
 | `/classes/<id>` | Class detail with knowledge depth, lessons, quizzes |
 | `/classes/<id>/roster` | Roster names the privacy guard removes from every request |
+| `/classes/<id>/context-packs` | Context Builder: see, edit, price and save the classroom context sent to the model |
 | `/generate` | Generate a quiz for a class |
 | `/generate/topics` | Generate from specific topics |
 | `/quizzes` | Browse all quizzes with search and filtering |
@@ -366,7 +374,7 @@ QuizWeaver/
 
 ### Database
 
-10 migration scripts, idempotent (safe to run multiple times):
+17 migration scripts, idempotent (safe to run multiple times):
 
 | Table | Purpose |
 |-------|---------|
@@ -379,6 +387,7 @@ QuizWeaver/
 | `standards` | Curriculum standards database |
 | `question_bank` | Saved/favorite questions |
 | `users` | Teacher authentication |
+| `context_packs` | Saved, teacher-reviewed class context per class section (ADR 0004) |
 
 ---
 

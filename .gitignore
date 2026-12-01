@@ -67,3 +67,6 @@ coverage.xml
 .clinerules
 .bin/
 nul
+
+# Test artifact left by tests/test_postgresql_compat.py
+should_not_use.db

@@ -678,6 +678,11 @@ def _select_route(config):
     return legacy_route(legacy, PROVIDER_REGISTRY)
 
 
+def selected_route(config):
+    """The route a request from *config* would use (public wrapper for meters and previews)."""
+    return _select_route(config)
+
+
 def _check_route_credentials(route, config):
     """Raise the same plain-language errors the old adapters raised."""
     llm_config = config.get("llm", {}) or {}
