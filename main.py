@@ -101,6 +101,17 @@ def handle_generate(config, args):
     grade_level = args.grade if args.grade else config["generation"]["default_grade_level"]
     sol_standards = args.sol if args.sol else config["generation"]["sol_standards"]
 
+    pack = None
+    context_pack_id = getattr(args, "context_pack_id", None)
+    if context_pack_id is not None:
+        from src.context_pack import get_pack
+
+        pack = get_pack(session, context_pack_id, class_id)
+        if pack is None:
+            print(f"Error: Context pack {context_pack_id} not found for class {class_id}.")
+            session.close()
+            return
+
     # --- 2. Create Quiz Record ---
     print("\nStep 2: Creating new quiz record...")
     style_profile = {
@@ -136,6 +147,10 @@ def handle_generate(config, args):
         "grade_level": grade_level,
         "sol_standards": sol_standards,
     }
+
+    if pack is not None:
+        context["context_pack"] = pack.to_dict()
+        print(f"   - Context pack: {pack.name} (replaces the lesson-log class context)")
 
     questions, _generation_metadata = run_agentic_pipeline(config, context, class_id=class_id)
 
@@ -553,6 +568,9 @@ def main():
     parser_generate.add_argument(
         "--class", dest="class_id", type=int, help="Override active class for this generation."
     )
+    parser_generate.add_argument(
+        "--context-pack", dest="context_pack_id", type=int, help="Use a saved context pack for this class."
+    )
 
     # --- New Class Command ---
     parser_new_class = subparsers.add_parser("new-class", help="Create a new class/block.")
@@ -592,6 +610,7 @@ def main():
     # --- Register CLI module commands ---
     from src.cli.analytics_commands import register_analytics_commands
     from src.cli.class_commands import register_class_commands
+    from src.cli.context_pack_commands import register_context_pack_commands
     from src.cli.eval_commands import register_eval_commands
     from src.cli.lesson_plan_commands import register_lesson_plan_commands
     from src.cli.privacy_commands import register_privacy_commands
@@ -618,6 +637,7 @@ def main():
     register_variant_commands(subparsers)
     register_topic_commands(subparsers)
     register_privacy_commands(subparsers)
+    register_context_pack_commands(subparsers)
     register_eval_commands(subparsers)
 
     args = parser.parse_args()
@@ -722,6 +742,10 @@ def main():
             "privacy-check": privacy_commands.handle_privacy_check,
         }[args.command]
         handler(config, args)
+    elif args.command == "context-pack":
+        from src.cli.context_pack_commands import handle_context_pack
+
+        handle_context_pack(config, args)
     elif args.command == "eval":
         from src.cli.eval_commands import handle_eval
 

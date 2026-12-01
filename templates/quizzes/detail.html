@@ -78,6 +78,19 @@
         </div>
         {% endif %}
 
+        {# Context Builder (ADR 0004): which context pack pieces were sent #}
+        {% set cp = generation_metadata.prompt_summary.context_pack if generation_metadata.prompt_summary else none %}
+        {% if cp %}
+        <div class="glass-box-subsection" id="context-pack-used">
+            <h2>Context Pack</h2>
+            <p><strong>{{ cp.name }}</strong> (~{{ "{:,}".format(cp.total_tokens) }} tokens), chosen and reviewed by you, replaced the automatic lesson-log context.</p>
+            <ul class="glass-box-params">
+                {% for p in cp.used %}<li><strong>{{ p.label }}</strong>: ~{{ p.tokens }} tokens</li>{% endfor %}
+            </ul>
+            {% if cp.excluded %}<p class="text-muted">Not sent: {{ cp.excluded|join(', ') }}</p>{% endif %}
+        </div>
+        {% endif %}
+
         {# Privacy guard: what was removed before anything left this computer #}
         {% set pg = generation_metadata.prompt_summary.privacy_redactions if generation_metadata.prompt_summary else none %}
         {% if pg %}

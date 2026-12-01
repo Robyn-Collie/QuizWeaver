@@ -488,3 +488,46 @@ class TestSourceDocumentUploadCSRF:
         )
         # Should be 400 (CSRF rejection) or 404 (route not yet implemented)
         assert resp.status_code in (400, 404)
+
+
+class TestContextPackSecurity:
+    """Context Builder routes (ADR 0004): CSRF, login, and class scoping."""
+
+    def _logged_in(self, app):
+        client = app.test_client()
+        with client.session_transaction() as sess:
+            sess["logged_in"] = True
+            sess["username"] = "testteacher"
+            sess["user_id"] = 1
+        return client
+
+    def _make_class(self, app):
+        from src.classroom import create_class
+
+        session = get_session(app.config["DB_ENGINE"])
+        class_id = create_class(session, "Security Class", grade_level="7th Grade").id
+        session.close()
+        return class_id
+
+    def test_save_without_csrf_token_rejected(self, secure_app_with_user):
+        class_id = self._make_class(secure_app_with_user)
+        client = self._logged_in(secure_app_with_user)
+        resp = client.post(f"/classes/{class_id}/context-packs/new", data={"name": "x", "action": "save"})
+        assert resp.status_code == 400
+
+    def test_delete_without_csrf_token_rejected(self, secure_app_with_user):
+        class_id = self._make_class(secure_app_with_user)
+        client = self._logged_in(secure_app_with_user)
+        assert client.post(f"/classes/{class_id}/context-packs/1/delete").status_code == 400
+
+    def test_editor_form_carries_csrf_token(self, secure_app_with_user):
+        class_id = self._make_class(secure_app_with_user)
+        client = self._logged_in(secure_app_with_user)
+        resp = client.get(f"/classes/{class_id}/context-packs/new")
+        assert b'name="csrf_token"' in resp.data
+
+    def test_routes_require_login(self, secure_app_with_user):
+        class_id = self._make_class(secure_app_with_user)
+        client = secure_app_with_user.test_client()
+        assert client.get(f"/classes/{class_id}/context-packs").status_code == 303
+        assert client.get(f"/classes/{class_id}/context-packs/new").status_code == 303

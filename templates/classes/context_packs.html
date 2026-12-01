@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Context Packs: {{ class_obj.name }} - QuizWeaver{% endblock %}
+
+{% block content %}
+<h1>Context Packs for {{ class_obj.name }}</h1>
+
+<div class="glass-box-subsection">
+    <p><strong>What a context pack is:</strong> a language model only knows what it is told. A context pack is the classroom context QuizWeaver hands the model, split into pieces you can read, edit, switch off and price: grade, the standards' actual text, what this class was taught, whole-class needs, and your own notes.</p>
+    <p>Save a pack once and reuse it for quizzes, retakes and lesson plans. The privacy guard still checks everything on the way out.</p>
+</div>
+
+<div class="section-actions">
+    <a href="/classes/{{ class_obj.id }}/context-packs/new" class="btn btn-primary">Build a Context Pack</a>
+    <a href="/classes/{{ class_obj.id }}" class="btn btn-secondary">Back to Class</a>
+</div>
+
+{% if packs %}
+<table class="data-table">
+    <thead>
+        <tr><th>Name</th><th>Pieces sent</th><th>Standards</th><th>Size</th><th></th></tr>
+    </thead>
+    <tbody>
+        {% for pack in packs %}
+        {% set s = pack.summary() %}
+        <tr>
+            <td><a href="/classes/{{ class_obj.id }}/context-packs/{{ pack.id }}">{{ pack.name }}</a></td>
+            <td>{{ s.used|map(attribute='label')|join(', ') or 'none' }}</td>
+            <td>{{ pack.standard_codes|join(', ') or '-' }}</td>
+            <td>~{{ "{:,}".format(s.total_tokens) }} tokens</td>
+            <td>
+                <form method="POST" action="/classes/{{ class_obj.id }}/context-packs/{{ pack.id }}/delete" class="inline-form" onsubmit="return confirm('Delete this context pack?')">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                    <button type="submit" class="btn btn-danger">Delete</button>
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p>No saved packs yet. Without one, QuizWeaver builds class context from your recent lesson log automatically.</p>
+{% endif %}
+{% endblock %}

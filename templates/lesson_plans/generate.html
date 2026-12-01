@@ -21,6 +21,16 @@
     </div>
 
     <div class="form-group">
+        <label for="context_pack_id">Context pack <span class="help-tip" data-tip="A saved, reviewed set of class context for the selected class. It must belong to that class.">?</span></label>
+        <select id="context_pack_id" name="context_pack_id" autocomplete="off">
+            <option value="">None</option>
+            {% for cls in classes %}{% for pack in (context_packs_by_class|default({})).get(cls.id, []) %}
+            <option value="{{ pack.id }}" data-class-id="{{ cls.id }}">{{ cls.name }}: {{ pack.name }}</option>
+            {% endfor %}{% endfor %}
+        </select>
+    </div>
+
+    <div class="form-group">
         <label for="topics">Topics <span class="help-tip" data-tip="Comma-separated list of topics to cover in the lesson.">?</span></label>
         <input type="text" id="topics" name="topics" placeholder="e.g., Photosynthesis, Cell Division" value="{{ prefill_topics|default('') }}" autocomplete="off">
     </div>
