@@ -1,0 +1,253 @@
+# Eval set ms-science-classic-texts v1. Do not edit a published version: copy it to v2.
+name: ms-science-classic-texts
+version: 1
+title: Middle-school science from classic public-domain texts
+description: Short excerpts from Faraday, Newton, Hooke and Darwin, paired with NGSS middle-school standards.
+standard_set: ngss
+created: '2026-11-30'
+data_note: Public-domain passages only. No student data of any kind.
+defaults:
+  grade_level: 7th Grade
+  grade_band: 6-8
+  num_questions: 4
+  question_types:
+  - mc
+  - tf
+  - short_answer
+  difficulty: 3
+  cognitive_framework: blooms
+  cognitive_distribution:
+    1: 1
+    2: 1
+    3: 1
+    4: 1
+cases:
+- id: faraday-candle-cup
+  title: How a candle's cup forms
+  standards:
+  - MS-PS1-4
+  coverage_keywords:
+    MS-PS1-4:
+    - melt
+    - cool
+    - heat
+    - temperature
+    - wax
+    - solid
+    - liquid
+  source:
+    author: Michael Faraday
+    work: The Chemical History of a Candle, Lecture I
+    year: 1861
+    url: https://en.wikisource.org/wiki/The_Chemical_History_of_a_Candle/Lecture_I
+    licence: Public domain (published before 1931)
+    excerpt: One paragraph, trimmed at a sentence boundary.
+    retrieved: 2026-11-30 (Wikisource parse API)
+  passage: |
+    You see, then, in the first instance, that a beautiful cup is formed. As the air comes to the candle it moves upwards by the force of the current which the heat of the candle produces, and it so cools all the sides of the wax, tallow, or fuel, as to keep the edge much cooler than the part within; the part within melts by the flame that runs down the wick as far as it can go before it is extinguished, but the part on the outside does not melt. If I made a current in one direction, my cup would be lop-sided, and the fluid would consequently run over,—for the same force of gravity which holds worlds together holds this fluid in a horizontal position, and if the cup be not horizontal, of course the fluid will run away in guttering. You see, therefore, that the cup is formed by this beautifully regular ascending current of air playing upon all sides, which keeps the exterior of the candle cool.
+- id: faraday-capillary-attraction
+  title: Capillary attraction in a candle wick
+  standards:
+  - MS-PS1-2
+  coverage_keywords:
+    MS-PS1-2:
+    - capillary
+    - wick
+    - fuel
+    - salt
+    - rise
+    - attraction
+  source:
+    author: Michael Faraday
+    work: The Chemical History of a Candle, Lecture I
+    year: 1861
+    url: https://en.wikisource.org/wiki/The_Chemical_History_of_a_Candle/Lecture_I
+    licence: Public domain (published before 1931)
+    excerpt: One paragraph, trimmed at a sentence boundary.
+    retrieved: 2026-11-30 (Wikisource parse API)
+  passage: |
+    But how does the flame get hold of the fuel? There is a beautiful point about that—capillary attraction. Capillary attraction!" you say,—"the attraction of hairs." Well, never mind the name: it was given in old times, before we had a good understanding of what the real power was. It is by what is called capillary attraction that the fuel is conveyed to the part where combustion goes on, and is deposited there, not in a careless way, but very beautifully in the very midst of the centre of action which takes place around it. Now, I am going to give you one or two instances of capillary attraction. It is that kind of action or attraction which makes two things that do not dissolve in each other still hold together. When you wash your hands, you wet them thoroughly; you take a little soap to make the adhesion better, and you find your hand remains wet. This is by that kind of attraction of which I am about to speak.
+- id: newton-first-law
+  title: Newton's first law of motion
+  standards:
+  - MS-PS2-2
+  coverage_keywords:
+    MS-PS2-2:
+    - rest
+    - motion
+    - force
+    - projectile
+    - uniform
+    - persever
+  source:
+    author: Isaac Newton, tr. Andrew Motte
+    work: The Mathematical Principles of Natural Philosophy (1846 ed.), Laws of Motion
+    year: 1846
+    url: https://en.wikisource.org/wiki/The_Mathematical_Principles_of_Natural_Philosophy_(1846)/Axioms,_or_Laws_of_Motion
+    licence: Public domain (published before 1931)
+    excerpt: Law I and its explanation, complete.
+    retrieved: 2026-11-30 (Wikisource parse API)
+  passage: |
+    LAW I.
+
+    Every body perseveres in its state of rest, or of uniform motion in a right line, unless it is compelled to change that state by forces impressed thereon.
+
+    Projectiles persevere in their motions, so far as they are not retarded by the resistance of the air, or impelled downwards by the force of gravity. A top, whose parts by their cohesion are perpetually drawn aside from rectilinear motions, does not cease its rotation, otherwise than as it is retarded by the air. The greater bodies of the planets and comets, meeting with less resistance in more free spaces, preserve their motions both progressive and circular for a much longer time.
+- id: newton-second-law
+  title: Newton's second law of motion
+  standards:
+  - MS-PS2-2
+  coverage_keywords:
+    MS-PS2-2:
+    - force
+    - motion
+    - double
+    - direction
+    - proportional
+  source:
+    author: Isaac Newton, tr. Andrew Motte
+    work: The Mathematical Principles of Natural Philosophy (1846 ed.), Laws of Motion
+    year: 1846
+    url: https://en.wikisource.org/wiki/The_Mathematical_Principles_of_Natural_Philosophy_(1846)/Axioms,_or_Laws_of_Motion
+    licence: Public domain (published before 1931)
+    excerpt: Law II and its explanation, complete.
+    retrieved: 2026-11-30 (Wikisource parse API)
+  passage: |
+    LAW II.
+
+    The alteration of motion is ever proportional to the motive force impressed; and is made in the direction of the right line in which that force is impressed.
+
+    If any force generates a motion, a double force will generate double the motion, a triple force triple the motion, whether that force be impressed altogether and at once, or gradually and successively. And this motion (being always directed the same way with the generating force), if the body moved before, is added to or subducted from the former motion, according as they directly conspire with or are directly contrary to each other; or obliquely joined, when they are oblique, so as to produce a new motion compounded from the determination of both.
+- id: newton-third-law
+  title: Newton's third law of motion
+  standards:
+  - MS-PS2-1
+  coverage_keywords:
+    MS-PS2-1:
+    - action
+    - reaction
+    - equal
+    - opposite
+    - press
+    - stone
+    - horse
+  source:
+    author: Isaac Newton, tr. Andrew Motte
+    work: The Mathematical Principles of Natural Philosophy (1846 ed.), Laws of Motion
+    year: 1846
+    url: https://en.wikisource.org/wiki/The_Mathematical_Principles_of_Natural_Philosophy_(1846)/Axioms,_or_Laws_of_Motion
+    licence: Public domain (published before 1931)
+    excerpt: Law III and its explanation, trimmed at a sentence boundary.
+    retrieved: 2026-11-30 (Wikisource parse API)
+  passage: |
+    LAW III. To every action there is always opposed an equal reaction: or the mutual actions of two bodies upon each other are always equal, and directed to contrary parts. Whatever draws or presses another is as much drawn or pressed by that other. If you press a stone with your finger, the finger is also pressed by the stone. If a horse draws a stone tied to a rope, the horse (if I may so say) will be equally drawn back towards the stone: for the distended rope, by the same endeavour to relax or unbend itself, will draw the horse as much towards the stone, as it does the stone towards the horse, and will obstruct the progress of the one as much as it advances that of the other.
+- id: hooke-cork-cells
+  title: Hooke looks at cork through a microscope
+  standards:
+  - MS-LS1-1
+  coverage_keywords:
+    MS-LS1-1:
+    - cell
+    - pore
+    - microscope
+    - cork
+    - honey-comb
+    - honeycomb
+  source:
+    author: Robert Hooke
+    work: Micrographia, Observation XVIII
+    year: 1665
+    url: https://en.wikisource.org/wiki/Micrographia/Chapter_18
+    licence: Public domain (published before 1931)
+    excerpt: Two paragraphs joined (a page break splits the first), trimmed at a sentence boundary.
+    retrieved: 2026-11-30 (Wikisource parse API)
+  passage: |
+    I took a good clear piece of Cork, and with a Pen-knife sharpen'd as keen as a Razor, I cut a piece of it off, and thereby left the surface of it exceeding smooth, then examining it very diligently with a Microscope, me thought I could perceive it to appear a little porous; but I could not so plainly distinguish them, as to be sure that they were pores, much less what Figure they were of: But judging from the lightness and yielding quality of the Cork, that certainly the texture could not be so curious, but that possibly, if I could use some further diligence, I might find it to be discernable with a Microscope, I with the same sharp Penknife, cut off from the former smooth surface an exceeding thin piece of it, and placing it on a black object Plate, because it was it self a white body, and casting the light on it with a deep plano-convex Glass, I could exceeding plainly perceive it to be all perforated and porous, much like a Honey-comb, but that the pores of it were not regular; yet it was not unlike a Honey-comb in these particulars.
+- id: darwin-worms-plough
+  title: Earthworms as the first ploughs
+  standards:
+  - MS-ESS2-1
+  coverage_keywords:
+    MS-ESS2-1:
+    - worm
+    - soil
+    - earth
+    - plough
+    - mould
+    - land
+  source:
+    author: Charles Darwin
+    work: The Formation of Vegetable Mould through the Action of Worms, Chapter VII
+    year: 1881
+    url: https://en.wikisource.org/wiki/The_formation_of_vegetable_mould,_through_the_action_of_worms_(1881)/Chapter_7
+    licence: Public domain (published before 1931)
+    excerpt: One paragraph, complete.
+    retrieved: 2026-11-30 (Wikisource parse API)
+  passage: |
+    When we behold a wide, turf-covered expanse, we should remember that its smoothness, on which so much of its beauty depends, is mainly due to all the inequalities having been slowly levelled by worms. It is a marvellous reflection that the whole of the superficial mould over any such expanse has passed, and will again pass, every few years through the bodies of worms. The plough is one of the most ancient and most valuable of man's inventions; but long before he existed the land was in fact regularly ploughed, and still continues to be thus ploughed by earth-worms. It may be doubted whether there are many other animals which have played so important a part in the history of the world, as have these lowly organised creatures. Some other animals, however, still more lowly organised, namely corals, have done far more conspicuous work in having constructed innumerable reefs and islands in the great oceans; but these are almost confined to the tropical zones.
+- id: darwin-entangled-bank
+  title: The entangled bank
+  standards:
+  - MS-LS2-2
+  coverage_keywords:
+    MS-LS2-2:
+    - depend
+    - plants
+    - birds
+    - insects
+    - worms
+    - interact
+    - struggle
+  source:
+    author: Charles Darwin
+    work: On the Origin of Species (1st ed.), Chapter XIV
+    year: 1859
+    url: https://en.wikisource.org/wiki/On_the_Origin_of_Species_(1859)/Chapter_XIV
+    licence: Public domain (published before 1931)
+    excerpt: Final paragraph, complete.
+    retrieved: 2026-11-30 (Wikisource parse API)
+  passage: |
+    It is interesting to contemplate an entangled bank, clothed with many plants of many kinds, with birds singing on the bushes, with various insects flitting about, and with worms crawling through the damp earth, and to reflect that these elaborately constructed forms, so different from each other, and dependent on each other in so complex a manner, have all been produced by laws acting around us. These laws, taken in the largest sense, being Growth with Reproduction; Inheritance which is almost implied by reproduction; Variability from the indirect and direct action of the external conditions of life, and from use and disuse; a Ratio of Increase so high as to lead to a Struggle for Life, and as a consequence to Natural Selection, entailing Divergence of Character and the Extinction of less-improved forms. Thus, from the war of nature, from famine and death, the most exalted object which we are capable of conceiving, namely, the production of the higher animals, directly follows. There is grandeur in this view of life, with its several powers, having been originally breathed into a few forms or into one; and that, whilst this planet has gone cycling on according to the fixed law of gravity, from so simple a beginning endless forms most beautiful and most wonderful have been, and are being, evolved.
+- id: darwin-slight-variations
+  title: Natural selection works slowly
+  standards:
+  - MS-LS4-1
+  coverage_keywords:
+    MS-LS4-1:
+    - slight
+    - variation
+    - natural selection
+    - modification
+    - slow
+    - change
+  source:
+    author: Charles Darwin
+    work: On the Origin of Species (1st ed.), Chapter XIV
+    year: 1859
+    url: https://en.wikisource.org/wiki/On_the_Origin_of_Species_(1859)/Chapter_XIV
+    licence: Public domain (published before 1931)
+    excerpt: One paragraph, complete.
+    retrieved: 2026-11-30 (Wikisource parse API)
+  passage: |
+    As natural selection acts solely by accumulating slight, successive, favourable variations, it can produce no great or sudden modification; it can act only by very short and slow steps. Hence the canon of "Natura non facit saltum," which every fresh addition to our knowledge tends to make more strictly correct, is on this theory simply intelligible. We can plainly see why nature is prodigal in variety, though niggard in innovation. But why this should be a law of nature if each species has been independently created, no man can explain.
+- id: darwin-competition
+  title: Natural selection by competition
+  standards:
+  - MS-LS2-1
+  coverage_keywords:
+    MS-LS2-1:
+    - competition
+    - inhabitants
+    - country
+    - adapt
+    - compet
+  source:
+    author: Charles Darwin
+    work: On the Origin of Species (1st ed.), Chapter XIV
+    year: 1859
+    url: https://en.wikisource.org/wiki/On_the_Origin_of_Species_(1859)/Chapter_XIV
+    licence: Public domain (published before 1931)
+    excerpt: One paragraph, complete.
+    retrieved: 2026-11-30 (Wikisource parse API)
+  passage: |
+    As natural selection acts by competition, it adapts the inhabitants of each country only in relation to the degree of perfection of their associates; so that we need feel no surprise at the inhabitants of any one country, although on the ordinary view supposed to have been specially created and adapted for that country, being beaten and supplanted by the naturalised productions from another land. Nor ought we to marvel if all the contrivances in nature be not, as far as we can judge, absolutely perfect; and if some of them be abhorrent to our ideas of fitness. We need not marvel at the sting of the bee causing the bee's own death; at drones being produced in such vast numbers for one single act, and being then slaughtered by their sterile sisters; at the astonishing waste of pollen by our fir-trees; at the instinctive hatred of the queen bee for her own fertile daughters; at ichneumonidæ feeding within the live bodies of caterpillars; and at other such cases. The wonder indeed is, on the theory of natural selection, that more cases of the want of absolute perfection have not been observed.

@@ -1,0 +1,34 @@
+name: Eval gate
+
+# Runs every eval set on the free Mock provider and fails if any
+# deterministic metric falls more than its baseline's tolerance (0.05 on a
+# 0-1 scale) below the committed baseline in evals/baselines/.
+# Mock runs are seeded, so they repeat exactly; any drop comes from a change
+# to the checks, the generator code, the prompts or the Mock provider.
+# See docs/EVALUATION.md and docs/adr/0005-evaluation-harness.md.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  eval-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install --require-hashes -r requirements.lock
+      - name: Use the example config (Mock provider)
+        run: cp config.yaml.example config.yaml
+      - name: Run every baselined eval set on Mock and compare
+        # Also fails when a set's latest version has no Mock baseline yet.
+        run: python main.py eval gate --route mock
+        env:
+          PYTHONDONTWRITEBYTECODE: 1

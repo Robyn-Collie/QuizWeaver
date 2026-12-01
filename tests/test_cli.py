@@ -1744,3 +1744,146 @@ class TestContextPackCommands:
 
         handle_context_pack(mock_config, _pack_args("show", sample_class, pack_id=0))
         assert "not found for this class" in capsys.readouterr().out
+# Evaluation harness (eval run / compare / baseline / list)
+# ---------------------------------------------------------------------------
+
+
+def _eval_args(*argv):
+    from src.cli.eval_commands import register_eval_commands
+
+    parser = argparse.ArgumentParser()
+    register_eval_commands(parser.add_subparsers(dest="command"))
+    return parser.parse_args(["eval", *argv])
+
+
+class TestEvalCommands:
+    def test_list_shows_sets(self, mock_config, capsys):
+        from src.cli.eval_commands import handle_eval
+
+        assert handle_eval(mock_config, _eval_args("list")) == 0
+        out = capsys.readouterr().out
+        assert "ms-science-classic-texts (v1): 10 cases" in out
+
+    def test_run_mock_with_gate_passes(self, mock_config, capsys):
+        from src.cli.eval_commands import handle_eval
+
+        code = handle_eval(mock_config, _eval_args("run", "--set", "ela-literature-6-8", "--no-save", "--gate"))
+        out = capsys.readouterr().out
+        assert code == 0
+        assert "[PASS] No regressions" in out
+        assert "deterministic_pass" in out
+
+    def test_run_saves_baseline_and_compares(self, mock_config, tmp_path, capsys, monkeypatch):
+        from src.cli.eval_commands import handle_eval
+        from src.evaluation import results as store
+
+        monkeypatch.setattr(store, "BASELINES_DIR", tmp_path / "baselines")
+        out_file = tmp_path / "run.json"
+        assert handle_eval(mock_config, _eval_args("run", "--set", "dickinson", "--no-save")) == 2  # unknown set
+        assert handle_eval(mock_config, _eval_args("run", "--set", "ela-literature-6-8", "--out", str(out_file))) == 0
+        assert out_file.exists()
+        assert handle_eval(mock_config, _eval_args("baseline", str(out_file))) == 0
+        assert (tmp_path / "baselines" / "ela-literature-6-8" / "v1" / "mock.json").exists()
+        assert handle_eval(mock_config, _eval_args("compare", str(out_file))) == 0
+        assert handle_eval(mock_config, _eval_args("compare", str(out_file), str(out_file))) == 0
+        out = capsys.readouterr().out
+        assert "[OK] Baseline" in out
+        assert "change" in out
+
+    def test_gate_fails_on_regression(self, mock_config, tmp_path, capsys, monkeypatch):
+        import json as _json
+
+        from src.cli.eval_commands import handle_eval
+        from src.evaluation import results as store
+
+        monkeypatch.setattr(store, "BASELINES_DIR", tmp_path)
+        committed = store.load_baseline(
+            "ela-literature-6-8", 1, "mock", baselines_dir=store.REPO_ROOT / "evals" / "baselines"
+        )
+        committed["metrics"]["schema_valid_rate"] = 1.0  # pretend the baseline was better
+        path = tmp_path / "ela-literature-6-8" / "v1" / "mock.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(_json.dumps(committed), encoding="utf-8")
+        code = handle_eval(mock_config, _eval_args("run", "--set", "ela-literature-6-8", "--no-save", "--gate"))
+        out = capsys.readouterr().out
+        assert code == 1
+        assert "[FAIL] schema_valid_rate" in out
+
+    def test_partial_run_cannot_become_baseline(self, mock_config, tmp_path, capsys):
+        from src.cli.eval_commands import handle_eval
+
+        out_file = tmp_path / "part.json"
+        handle_eval(
+            mock_config, _eval_args("run", "--set", "ela-literature-6-8", "--limit", "2", "--out", str(out_file))
+        )
+        assert handle_eval(mock_config, _eval_args("baseline", str(out_file))) == 1
+        assert "Only a complete run" in capsys.readouterr().out
+
+    def test_unknown_route_is_reported(self, mock_config, capsys):
+        from src.cli.eval_commands import handle_eval
+
+        code = handle_eval(
+            mock_config, _eval_args("run", "--set", "ela-literature-6-8", "--route", "nope", "--no-save")
+        )
+        assert code == 2
+        assert "Unknown model route" in capsys.readouterr().out
+
+    def test_timeout_and_retries_reach_the_provider(self, mock_config, capsys, fake_litellm):
+        import json as _json
+
+        from src.cli.eval_commands import handle_eval
+
+        fake_litellm.reply = _json.dumps([])
+        args = _eval_args(
+            "run",
+            "--set",
+            "ela-literature-6-8",
+            "--route",
+            "local-ollama",
+            "--limit",
+            "1",
+            "--timeout",
+            "33",
+            "--retries",
+            "0",
+            "--temperature",
+            "0.1",
+            "--no-save",
+        )
+        assert handle_eval(mock_config, args) == 0
+        assert fake_litellm.last["timeout"] == 33.0
+        assert fake_litellm.last["num_retries"] == 0
+        assert fake_litellm.last["temperature"] == 0.1
+
+    def test_gate_command_runs_every_baselined_set(self, mock_config, capsys):
+        from src.cli.eval_commands import handle_eval
+
+        assert handle_eval(mock_config, _eval_args("gate")) == 0
+        out = capsys.readouterr().out
+        assert "ms-science-classic-texts@v1 on mock" in out
+        assert "[PASS] Eval gate passed for every set." in out
+
+    def test_gate_command_fails_for_set_without_baseline(self, mock_config, tmp_path, capsys, monkeypatch):
+        from src.cli.eval_commands import handle_eval
+        from src.evaluation import results as store
+
+        monkeypatch.setattr(store, "BASELINES_DIR", tmp_path)
+        assert handle_eval(mock_config, _eval_args("gate")) == 1
+        assert "has no baseline" in capsys.readouterr().out
+
+    def test_compare_refuses_a_lone_baseline_file(self, mock_config, capsys):
+        from src.cli.eval_commands import handle_eval
+        from src.evaluation import results as store
+
+        path = store.baseline_path("ela-literature-6-8", 1, "mock")
+        assert handle_eval(mock_config, _eval_args("compare", str(path))) == 2
+        assert "pass a result file" in capsys.readouterr().out
+
+    def test_baseline_tolerance_is_checked(self, mock_config, tmp_path, capsys):
+        from src.cli.eval_commands import handle_eval
+
+        out_file = tmp_path / "run.json"
+        handle_eval(mock_config, _eval_args("run", "--set", "ela-literature-6-8", "--out", str(out_file)))
+        for bad in ("2", "-0.1", "nan"):
+            assert handle_eval(mock_config, _eval_args("baseline", str(out_file), "--tolerance", bad)) == 2
+        assert "--tolerance must be" in capsys.readouterr().out
