@@ -38,6 +38,7 @@ def generate_quiz(
     topics: str = "",
     content_text: str = "",
     question_types: Optional[List[str]] = None,
+    context_pack_id: Optional[int] = None,
 ) -> Optional[Quiz]:
     """
     Generate a quiz for a given class using the agentic pipeline.
@@ -58,6 +59,8 @@ def generate_quiz(
         topics: Comma-separated topics string (e.g., "cell transport, osmosis")
         content_text: Free-text content/instructions for quiz generation
         question_types: List of allowed question types (e.g., ["mc", "tf", "short_answer"])
+        context_pack_id: Optional saved context pack (ADR 0004) for this class. When given,
+                         its reviewed pieces replace the class context built from lesson logs.
 
     Returns:
         A Quiz ORM object with questions attached, or None on failure
@@ -74,6 +77,16 @@ def generate_quiz(
         logger.warning("generate_quiz: class_id=%s not found", class_id)
         return None
 
+    # Load the selected context pack; it must belong to this class
+    pack = None
+    if context_pack_id is not None:
+        from src.context_pack import get_pack
+
+        pack = get_pack(session, context_pack_id, class_id)
+        if pack is None:
+            logger.warning("generate_quiz: context pack %s not found for class %s", context_pack_id, class_id)
+            return None
+
     # Resolve grade level: explicit arg > class > config default
     resolved_grade = grade_level
     if resolved_grade is None:
@@ -83,6 +96,8 @@ def generate_quiz(
 
     # Resolve SOL standards: explicit arg > config default
     resolved_sol = sol_standards
+    if resolved_sol is None and pack is not None and pack.standard_codes and pack.piece("standards").included:
+        resolved_sol = list(pack.standard_codes)
     if resolved_sol is None:
         resolved_sol = config.get("generation", {}).get("sol_standards", [])
 
@@ -110,6 +125,8 @@ def generate_quiz(
         "topics": topics,
         "question_types": resolved_question_types,
     }
+    if pack is not None:
+        style_profile["context_pack_id"] = pack.id
 
     # Create quiz record with status "generating"
     quiz_title = config.get("generation", {}).get("quiz_title", "Generated Quiz")
@@ -145,6 +162,8 @@ def generate_quiz(
         "cognitive_distribution": validated_distribution,
         "difficulty": difficulty,
     }
+    if pack is not None:
+        context["context_pack"] = pack.to_dict()
     # Only include question_types in context when explicitly provided
     if question_types:
         context["question_types"] = resolved_question_types

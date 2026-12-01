@@ -22,7 +22,7 @@ from src.llm_provider import PROVIDER_REGISTRY, ProviderError
 from src.services import access
 from src.services.access import quiz_access_filter, require_question, require_quiz
 from src.services.context import RequestContext
-from src.services.errors import ServiceError, from_provider_error, invalid
+from src.services.errors import ServiceError, from_provider_error, invalid, not_found
 from src.services.registry import READS, WRITES, service
 from src.services.schema import meta
 
@@ -139,6 +139,9 @@ class GenerateQuizRequest:
     provider: str | None = field(
         default=None,
         metadata=meta("Override the configured provider for this quiz; the task's data policy still applies"),
+    )
+    context_pack_id: int | None = field(
+        default=None, metadata=meta("A saved context pack of this class to use (ADR 0004)", minimum=1)
     )
 
 
@@ -285,6 +288,12 @@ def get_quiz(ctx: RequestContext, req: GetQuizRequest) -> QuizDetail:
 def generate_quiz(ctx: RequestContext, req: GenerateQuizRequest) -> QuizDetail:
     """Generate a draft quiz for a class section."""
     access.require_class(ctx, req.class_id)
+    if req.context_pack_id is not None:
+        from src.context_pack import get_pack
+
+        # A pack is only ever used with its own class section (ADR 0004).
+        if get_pack(ctx.session, req.context_pack_id, req.class_id) is None:
+            raise not_found("Context pack")
     if req.provider and req.provider not in PROVIDER_REGISTRY:
         raise invalid(f"Unknown provider '{req.provider}'. Use one of: {', '.join(PROVIDER_REGISTRY)}.")
     try:
@@ -302,6 +311,7 @@ def generate_quiz(ctx: RequestContext, req: GenerateQuizRequest) -> QuizDetail:
             topics=req.topics,
             content_text=req.content_text,
             question_types=req.question_types or ["mc", "tf"],
+            context_pack_id=req.context_pack_id,
         )
     except ProviderError as exc:
         raise from_provider_error(exc) from exc

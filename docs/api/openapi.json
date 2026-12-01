@@ -1370,6 +1370,19 @@
             ],
             "description": "Override the configured provider for this quiz; the task's data policy still applies",
             "default": null
+          },
+          "context_pack_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A saved context pack of this class to use (ADR 0004)",
+            "default": null
           }
         },
         "additionalProperties": false,

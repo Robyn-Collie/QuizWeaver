@@ -98,6 +98,7 @@ class Class(Base):
     performance_data = relationship("PerformanceData", back_populates="class_obj")
     study_sets = relationship("StudySet", back_populates="class_obj")
     roster_entries = relationship("RosterEntry", back_populates="class_obj", cascade="all, delete-orphan")
+    context_packs = relationship("ContextPackRecord", back_populates="class_obj", cascade="all, delete-orphan")
 
 
 class LessonLog(Base):
@@ -431,6 +432,7 @@ class LessonPlan(Base):
     plan_data = Column(Text, nullable=False)  # JSON — full plan content
     status = Column(Text, default="draft")  # draft, finalized, generating, failed
     created_at = Column(DateTime, default=datetime.utcnow)
+    generation_metadata = Column(Text)  # JSON — Glass Box info, e.g. the context pack used
 
     # Relationships
     class_obj = relationship("Class", backref="lesson_plans")
@@ -570,6 +572,31 @@ class NeverSendTerm(Base):
     id = Column(Integer, primary_key=True)
     term = Column(String, nullable=False, unique=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class ContextPackRecord(Base):
+    """A saved context pack for one class section (see ``src/context_pack.py``).
+
+    ``data`` holds the serialized pack: its pieces, which are included, and
+    the standard codes it targets. Packs are validated before saving so they
+    hold no roster names, contact details, ID numbers or per-student needs.
+
+    Attributes:
+        id: Primary key.
+        class_id: The class section this pack belongs to.
+        name: Teacher-chosen name, unique within the class.
+        data: JSON from ``ContextPack.to_dict()``.
+        created_at / updated_at: Timestamps.
+    """
+
+    __tablename__ = "context_packs"
+    id = Column(Integer, primary_key=True)
+    class_id = Column(Integer, ForeignKey("classes.id", ondelete="CASCADE"), nullable=False)
+    name = Column(String, nullable=False)
+    data = Column(Text, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow)
+    class_obj = relationship("Class", back_populates="context_packs")
 
 
 class GatewayUsage(Base):

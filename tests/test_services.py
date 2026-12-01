@@ -529,3 +529,33 @@ class TestReviewFixes:
         assert fk.ondelete is None
         with open("migrations/017_add_api_tokens_and_class_owner.sql", encoding="utf-8") as f:
             assert "SET NULL" not in f.read().split("ALTER TABLE classes")[1]
+
+
+class TestContextPackThroughService:
+    def test_pack_of_own_class_is_passed_to_the_generator(self, world):
+        from src.context_pack import draft_pack, save_pack
+
+        pack = save_pack(world["session"], draft_pack(world["session"], world["a_class"].id, name="Unit"))
+        with patch("src.quiz_generator.generate_quiz", return_value=world["a_quiz"]) as gen:
+            quizzes.generate_quiz(
+                ctx_for(world, "alice"),
+                quizzes.GenerateQuizRequest(class_id=world["a_class"].id, context_pack_id=pack.id),
+            )
+        assert gen.call_args.kwargs["context_pack_id"] == pack.id
+
+    def test_pack_of_another_class_is_not_found(self, world):
+        from src.context_pack import draft_pack, save_pack
+
+        pack = save_pack(world["session"], draft_pack(world["session"], world["shared"].id, name="Shared unit"))
+        with patch("src.quiz_generator.generate_quiz") as gen:
+            with pytest.raises(ServiceError) as exc:
+                quizzes.generate_quiz(
+                    ctx_for(world, "alice"),
+                    quizzes.GenerateQuizRequest(class_id=world["a_class"].id, context_pack_id=pack.id),
+                )
+        assert exc.value.code == "not_found"
+        gen.assert_not_called()
+
+    def test_api_schema_documents_context_pack_id(self):
+        props = json_schema(quizzes.GenerateQuizRequest)["properties"]
+        assert props["context_pack_id"]["anyOf"][0]["minimum"] == 1

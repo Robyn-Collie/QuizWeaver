@@ -162,6 +162,15 @@ def check_if_migration_needed(db_path):
         api_tokens_exists = cursor.fetchone() is not None
         cursor.execute("PRAGMA table_info(classes)")
         class_owner_exists = "owner_id" in [row[1] for row in cursor.fetchall()]
+        # Check context packs (migration 016): the table, and the lesson plan
+        # column it adds (checked separately in case the ORM created the table first)
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='context_packs'")
+        context_packs_exists = cursor.fetchone() is not None
+        lesson_plan_metadata_exists = True
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='lesson_plans'")
+        if cursor.fetchone() is not None:
+            cursor.execute("PRAGMA table_info(lesson_plans)")
+            lesson_plan_metadata_exists = "generation_metadata" in [row[1] for row in cursor.fetchall()]
 
         conn.close()
 
@@ -181,6 +190,8 @@ def check_if_migration_needed(db_path):
             or not gateway_usage_exists
             or not api_tokens_exists
             or not class_owner_exists
+            or not context_packs_exists
+            or not lesson_plan_metadata_exists
         )
     except Exception as e:
         print(f"Error checking migration status: {e}")

@@ -48,6 +48,17 @@ Example: Students should understand that cell membranes are selectively permeabl
     <fieldset class="form-section">
         <legend>Quiz structure</legend>
 
+        <div class="form-group" id="context-pack-group">
+            <label for="context_pack_id">Context pack <span class="help-tip" data-tip="A saved, reviewed set of class context (grade, standards text, what was taught, class needs, your notes). Without one, QuizWeaver uses your recent lesson log.">?</span></label>
+            <select id="context_pack_id" name="context_pack_id" autocomplete="off">
+                <option value="">None (use recent lesson log)</option>
+                {% for pack in context_packs|default([]) %}
+                <option value="{{ pack.id }}">{{ pack.name }}</option>
+                {% endfor %}
+            </select>
+            <small><a href="/classes/{{ class_obj.id }}/context-packs">Build or edit context packs</a></small>
+        </div>
+
         <div class="form-group">
             <label for="num_questions">Number of Questions <span class="help-tip" data-tip="Number of questions to generate (1-50). Default is 20.">?</span></label>
             <input type="number" id="num_questions" name="num_questions" value="20" min="1" max="50" required>

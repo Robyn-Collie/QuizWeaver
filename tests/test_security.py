@@ -601,3 +601,98 @@ class TestReviewFixSecurity:
         session.close()
         assert csrf_client.get(f"/quizzes/{quiz_id}/export/gift?student=1").status_code == 400
         assert csrf_client.get(f"/quizzes/{quiz_id}/export/gift").status_code == 200
+
+
+class TestContextPackSecurity:
+    """Context Builder routes (ADR 0004): CSRF, login, and class scoping."""
+
+    def _logged_in(self, app):
+        client = app.test_client()
+        with client.session_transaction() as sess:
+            sess["logged_in"] = True
+            sess["username"] = "testteacher"
+            sess["user_id"] = 1
+        return client
+
+    def _make_class(self, app):
+        from src.classroom import create_class
+
+        session = get_session(app.config["DB_ENGINE"])
+        class_id = create_class(session, "Security Class", grade_level="7th Grade").id
+        session.close()
+        return class_id
+
+    def test_save_without_csrf_token_rejected(self, secure_app_with_user):
+        class_id = self._make_class(secure_app_with_user)
+        client = self._logged_in(secure_app_with_user)
+        resp = client.post(f"/classes/{class_id}/context-packs/new", data={"name": "x", "action": "save"})
+        assert resp.status_code == 400
+
+    def test_delete_without_csrf_token_rejected(self, secure_app_with_user):
+        class_id = self._make_class(secure_app_with_user)
+        client = self._logged_in(secure_app_with_user)
+        assert client.post(f"/classes/{class_id}/context-packs/1/delete").status_code == 400
+
+    def test_editor_form_carries_csrf_token(self, secure_app_with_user):
+        class_id = self._make_class(secure_app_with_user)
+        client = self._logged_in(secure_app_with_user)
+        resp = client.get(f"/classes/{class_id}/context-packs/new")
+        assert b'name="csrf_token"' in resp.data
+
+    def test_routes_require_login(self, secure_app_with_user):
+        class_id = self._make_class(secure_app_with_user)
+        client = secure_app_with_user.test_client()
+        assert client.get(f"/classes/{class_id}/context-packs").status_code == 303
+        assert client.get(f"/classes/{class_id}/context-packs/new").status_code == 303
+
+
+class TestContextPackOwnership:
+    """Context packs follow class-section ownership (ADR 0004, ADR 0006)."""
+
+    @pytest.fixture
+    def other_pack(self, secure_app_with_user):
+        from src.context_pack import draft_pack, save_pack
+        from src.database import Class, User
+
+        session = get_session(secure_app_with_user.config["DB_ENGINE"])
+        create_user(session, "packowner", "securepass97")
+        owner = session.query(User).filter_by(username="packowner").one()
+        theirs = Class(name="Their class", grade_level="7th Grade", standards="[]", config="{}", owner_id=owner.id)
+        mine = Class(name="My class", grade_level="7th Grade", standards="[]", config="{}", owner_id=1)
+        session.add_all([theirs, mine])
+        session.commit()
+        pack = save_pack(session, draft_pack(session, theirs.id, name="Their pack"))
+        ids = {"class": theirs.id, "pack": pack.id, "mine": mine.id}
+        session.close()
+        return ids
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "/classes/{class}/context-packs",
+            "/classes/{class}/context-packs/new",
+            "/classes/{class}/context-packs/{pack}",
+        ],
+    )
+    def test_other_teachers_pack_pages_are_404(self, csrf_client, other_pack, path):
+        assert csrf_client.get(path.format(**other_pack)).status_code == 404
+
+    def test_other_teachers_pack_cannot_be_deleted(self, csrf_client, other_pack, secure_app_with_user):
+        from src.context_pack import get_pack
+
+        resp = csrf_client.post("/classes/{class}/context-packs/{pack}/delete".format(**other_pack))
+        assert resp.status_code == 404
+        session = get_session(secure_app_with_user.config["DB_ENGINE"])
+        assert get_pack(session, other_pack["pack"], other_pack["class"]) is not None
+        session.close()
+
+    def test_generating_with_another_class_pack_is_404(self, csrf_client, other_pack):
+        from unittest.mock import patch
+
+        with patch("src.quiz_generator.generate_quiz") as gen:
+            resp = csrf_client.post(
+                f"/classes/{other_pack['mine']}/generate",
+                data={"num_questions": "2", "context_pack_id": str(other_pack["pack"])},
+            )
+        assert resp.status_code == 404
+        gen.assert_not_called()

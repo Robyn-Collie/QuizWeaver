@@ -44,8 +44,11 @@ SECTION_LABELS = {
 }
 
 
-def _build_prompt(class_obj, topics, standards, duration_minutes, grade_level):
-    """Build the LLM prompt for lesson plan generation."""
+def _build_prompt(class_obj, topics, standards, duration_minutes, grade_level, context_section=""):
+    """Build the LLM prompt for lesson plan generation.
+
+    *context_section* is a rendered context pack (ADR 0004), placed before the output instructions.
+    """
     parts = [
         "Generate a detailed lesson plan for a classroom lesson.",
         "",
@@ -66,6 +69,10 @@ def _build_prompt(class_obj, topics, standards, duration_minutes, grade_level):
         parts.append(f"Standards: {', '.join(standards)}")
 
     parts.append(f"Duration: {duration_minutes} minutes")
+
+    if context_section:
+        parts.append("")
+        parts.append(context_section)
 
     parts.append("")
     parts.append("Return a JSON object with these keys, each containing a string value:")
@@ -118,6 +125,7 @@ def generate_lesson_plan(
     duration_minutes: int = 50,
     grade_level: Optional[str] = None,
     provider_name: Optional[str] = None,
+    context_pack_id: Optional[int] = None,
 ) -> Optional[LessonPlan]:
     """Generate a standards-aligned lesson plan.
 
@@ -130,6 +138,7 @@ def generate_lesson_plan(
         duration_minutes: Lesson duration in minutes (default 50).
         grade_level: Optional grade level override.
         provider_name: Optional provider override.
+        context_pack_id: Optional saved context pack for this class (ADR 0004).
 
     Returns:
         LessonPlan ORM object, or None on failure.
@@ -143,6 +152,17 @@ def generate_lesson_plan(
         logger.warning("generate_lesson_plan: class_id=%s not found", class_id)
         return None
 
+    pack = None
+    if context_pack_id is not None:
+        from src.context_pack import get_pack
+
+        pack = get_pack(session, context_pack_id, class_id)
+        if pack is None:
+            logger.warning("generate_lesson_plan: context pack %s not found for class %s", context_pack_id, class_id)
+            return None
+        if not standards and pack.standard_codes and pack.piece("standards").included:
+            standards = list(pack.standard_codes)
+
     # Create lesson plan record with generating status
     plan = LessonPlan(
         class_id=class_id,
@@ -153,12 +173,15 @@ def generate_lesson_plan(
         duration_minutes=duration_minutes,
         plan_data=json.dumps({}),
         status="generating",
+        generation_metadata=json.dumps({"context_pack": pack.summary()}) if pack is not None else None,
     )
     session.add(plan)
     session.commit()
 
     # Build prompt
-    prompt = _build_prompt(class_obj, topics, standards, duration_minutes, grade_level)
+    prompt = _build_prompt(
+        class_obj, topics, standards, duration_minutes, grade_level, context_section=pack.render() if pack else ""
+    )
 
     # Get LLM response
     try:

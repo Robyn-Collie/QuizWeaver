@@ -21,6 +21,7 @@ from flask import (
     url_for,
 )
 
+from src.context_pack import list_packs
 from src.cost_tracking import check_budget, estimate_pipeline_cost, get_cost_summary, get_monthly_total
 from src.database import Class, Question, Quiz, Rubric
 from src.llm_provider import get_provider_info
@@ -502,6 +503,7 @@ def _render_generate_form(class_obj, config, error=None):
         providers=get_provider_info(config),
         current_provider=config.get("llm", {}).get("provider", "mock"),
         last_provider=config.get("last_provider", {}).get("quiz", ""),
+        context_packs=list_packs(_get_session(), class_obj.id),
         **extra,
     )
 
@@ -547,6 +549,12 @@ def quiz_generate(class_id):
         # Per-quiz provider override
         provider_override = request.form.get("provider", "").strip() or None
 
+        # Optional saved context pack (ADR 0004); it must belong to this class
+        raw_pack_id = request.form.get("context_pack_id", "").strip()
+        context_pack_id = int(raw_pack_id) if raw_pack_id.isdigit() else None
+        if raw_pack_id and context_pack_id is None:
+            abort(404)  # the service checks the pack belongs to this class
+
         try:
             quiz = quiz_services.generate_quiz(
                 ctx,
@@ -562,6 +570,7 @@ def quiz_generate(class_id):
                     cognitive_distribution=cognitive_distribution,
                     difficulty=difficulty,
                     provider=provider_override,
+                    context_pack_id=context_pack_id,
                 ),
             )
         except ServiceError as err:

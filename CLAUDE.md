@@ -105,12 +105,14 @@ QuizWeaver/
 │   ├── database.py          # SQLAlchemy models
 │   ├── migrations.py        # Idempotent migration runner
 │   ├── services/            # Service layer shared by web, CLI, REST API, MCP (ADR 0003)
+│   ├── evaluation/          # Eval harness: deterministic checks, runner, results/gate (ADR 0005)
 │   ├── cli/                 # CLI command modules
 │   └── web/
 │       ├── app.py           # Flask app factory
 │       ├── api_spec.py      # /api/v1 endpoint table and generated OpenAPI document (ADR 0006)
 │       ├── routes.py        # Thin shim; never add routes here
 │       └── blueprints/      # 9 blueprints: auth, main, classes, quizzes, study, analytics, settings, content, api_v1
+├── evals/                   # Versioned eval sets, stored results, Mock baselines
 ├── migrations/              # NNN_description.sql
 ├── prompts/                 # generator_prompt.txt, critic_prompt.txt
 ├── templates/ static/       # Jinja templates and assets
@@ -154,6 +156,10 @@ decision changes. Index: `docs/adr/README.md`.
 1. Add its task to `TASK_POLICIES` with the right floor (`student_work` for anything that reads student work).
 2. Call `get_provider(config, web_mode=True, task="...")` and `provider.generate(...)`.
 3. Test with Mock and `fake_litellm`; document the estimated cost.
+
+### Checking generation quality
+Run `python main.py eval run --set <name>` (Mock) before and after a prompt or generator change.
+If the change is meant to move the scores, refresh the baseline in the same PR (`docs/EVALUATION.md`).
 
 ## Known Issues / Edge Cases
 

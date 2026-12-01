@@ -70,6 +70,9 @@ TASK_POLICIES: dict[str, str] = {
     # Topic-level gap averages only, nothing per student. Districts that
     # treat any performance data as sensitive can tighten this in config.
     "reteach": POLICY_STANDARD,
+    # The evaluation harness (ADR 0005). Eval sets hold public-domain
+    # passages only, never student work, so any route may be compared.
+    "evaluation": POLICY_STANDARD,
     # Reserved for any feature that reads student work (essays, answers).
     # Principle 8: student work never reaches a cloud provider.
     "student_work": POLICY_LOCAL,

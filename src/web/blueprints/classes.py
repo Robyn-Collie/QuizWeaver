@@ -232,3 +232,127 @@ def lesson_delete_route(class_id, lesson_id):
         abort(404)
     flash("Lesson deleted successfully.", "success")
     return redirect(url_for("classes.lessons_list", class_id=class_id), code=303)
+
+
+# --- Context packs (ADR 0004) ---
+
+
+def _render_pack_editor(class_obj, pack, problems=None, status=200):
+    """Render the context pack editor with meters and the post-redaction preview."""
+    from flask import current_app
+
+    from src.context_pack import AGGREGATE_HINT, check_pack, meter, preview
+    from src.llm_provider import ProviderError
+
+    config = current_app.config["APP_CONFIG"]
+    session = _get_session()
+    if problems is None:
+        problems = check_pack(pack, session)
+    try:
+        sent = preview(pack, config)
+        preview_error = None
+    except ProviderError as exc:
+        sent, preview_error = None, exc.user_message
+    totals = meter(pack, config)
+    return render_template(
+        "classes/context_pack_edit.html",
+        class_obj=class_obj,
+        pack=pack,
+        meters={row["kind"]: row for row in totals["pieces"]},
+        totals=totals,
+        preview=sent,
+        preview_error=preview_error,
+        problems=problems,
+        aggregate_hint=AGGREGATE_HINT,
+    ), status
+
+
+def _handle_pack_form(class_obj, pack_id=None):
+    """Shared POST handling for new and existing packs: preview, refresh or save."""
+    from src.context_pack import (
+        PIECE_STANDARDS,
+        PIECE_TAUGHT,
+        ContextPackError,
+        describe_standards,
+        describe_taught,
+        pack_from_form,
+        save_pack,
+    )
+
+    session = _get_session()
+    pack = pack_from_form(request.form, class_obj.id, pack_id=pack_id)
+    action = request.form.get("action", "preview")
+    if action == "refresh":
+        # Re-read standards text and lesson tracking; keep the teacher's own pieces.
+        pack.piece(PIECE_STANDARDS).text = describe_standards(session, pack.standard_codes)
+        pack.piece(PIECE_TAUGHT).text = describe_taught(session, class_obj.id)
+        return _render_pack_editor(class_obj, pack)
+    if action == "save":
+        try:
+            saved = save_pack(session, pack)
+        except ContextPackError as exc:
+            return _render_pack_editor(class_obj, pack, problems=exc.problems, status=400)
+        flash(f"Context pack '{saved.name}' saved.", "success")
+        return redirect(url_for("classes.context_pack_edit", class_id=class_obj.id, pack_id=saved.id), code=303)
+    return _render_pack_editor(class_obj, pack)
+
+
+@classes_bp.route("/classes/<int:class_id>/context-packs")
+@login_required
+def context_packs_list(class_id):
+    """List the saved context packs for a class."""
+    from src.context_pack import list_packs
+
+    session = _get_session()
+    class_obj = get_class(session, class_id)
+    if not class_obj:
+        abort(404)
+    return render_template("classes/context_packs.html", class_obj=class_obj, packs=list_packs(session, class_id))
+
+
+@classes_bp.route("/classes/<int:class_id>/context-packs/new", methods=["GET", "POST"])
+@login_required
+def context_pack_new(class_id):
+    """Draft a new context pack from class data, preview it, and save it."""
+    from src.context_pack import draft_pack, parse_codes
+
+    session = _get_session()
+    class_obj = get_class(session, class_id)
+    if not class_obj:
+        abort(404)
+    if request.method == "POST":
+        return _handle_pack_form(class_obj)
+    codes = request.args.get("standards")
+    pack = draft_pack(session, class_id, standard_codes=parse_codes(codes) if codes else None)
+    return _render_pack_editor(class_obj, pack, problems=[])
+
+
+@classes_bp.route("/classes/<int:class_id>/context-packs/<int:pack_id>", methods=["GET", "POST"])
+@login_required
+def context_pack_edit(class_id, pack_id):
+    """Edit a saved context pack. Packs are only reachable through their own class."""
+    from src.context_pack import get_pack
+
+    session = _get_session()
+    class_obj = get_class(session, class_id)
+    if not class_obj:
+        abort(404)
+    pack = get_pack(session, pack_id, class_id)
+    if pack is None:
+        abort(404)
+    if request.method == "POST":
+        return _handle_pack_form(class_obj, pack_id=pack_id)
+    return _render_pack_editor(class_obj, pack, problems=[])
+
+
+@classes_bp.route("/classes/<int:class_id>/context-packs/<int:pack_id>/delete", methods=["POST"])
+@login_required
+def context_pack_delete(class_id, pack_id):
+    """Delete a saved context pack."""
+    from src.context_pack import delete_pack
+
+    session = _get_session()
+    if not delete_pack(session, pack_id, class_id):
+        abort(404)
+    flash("Context pack deleted.", "success")
+    return redirect(url_for("classes.context_packs_list", class_id=class_id), code=303)

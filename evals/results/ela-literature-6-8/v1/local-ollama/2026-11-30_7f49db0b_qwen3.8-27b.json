@@ -1,0 +1,833 @@
+{
+  "schema": 1,
+  "set": {
+    "name": "ela-literature-6-8",
+    "version": 1,
+    "hash": "f12039c014f64229",
+    "cases_total": 7,
+    "cases_run": 7
+  },
+  "route": {
+    "name": "local-ollama",
+    "model": "ollama_chat/qwen3.8:27b",
+    "policy": "local",
+    "api_base": "http://localhost:11434",
+    "settings": {
+      "temperature": 0.2,
+      "seed": 7
+    },
+    "timeout_seconds": 1500.0,
+    "num_retries": 0
+  },
+  "task": "evaluation",
+  "prompt_version": {
+    "hash": "7f49db0be9f8",
+    "files": {
+      "critic_prompt.txt": "555dbec9557a",
+      "generator_prompt.txt": "b13c634952ce"
+    }
+  },
+  "critic_stage": false,
+  "code_commit": "c38da3a",
+  "started_at": "2026-11-30T19:27:16+00:00",
+  "finished_at": "2026-11-30T19:31:32+00:00",
+  "runtime_seconds": 256.2,
+  "aborted": null,
+  "metrics": {
+    "parse_ok": 0.8571,
+    "schema_valid_rate": 0.8571,
+    "answer_key_valid_rate": 0.8571,
+    "count_match": 0.8571,
+    "type_compliance_rate": 0.8571,
+    "duplicate_free_rate": 0.8571,
+    "reading_level_ok": 0.4286,
+    "standard_coverage": 0.8571,
+    "cognitive_tag_rate": 0.8571,
+    "cognitive_distribution_match": 0.8571,
+    "grounding_rate": 0.8571,
+    "deterministic_pass": 0.8571
+  },
+  "cases": [
+    {
+      "id": "frost-road-not-taken",
+      "metrics": {
+        "parse_ok": 1.0,
+        "schema_valid_rate": 1.0,
+        "answer_key_valid_rate": 1.0,
+        "count_match": 1.0,
+        "type_compliance_rate": 1.0,
+        "duplicate_free_rate": 1.0,
+        "reading_level_ok": 0.0,
+        "standard_coverage": 1.0,
+        "cognitive_tag_rate": 1.0,
+        "cognitive_distribution_match": 1.0,
+        "grounding_rate": 1.0,
+        "deterministic_pass": 1.0
+      },
+      "deterministic_pass": true,
+      "failed_checks": [],
+      "details": {
+        "question_count": 4,
+        "types": [
+          "mc",
+          "short_answer",
+          "mc",
+          "tf"
+        ],
+        "issues": [],
+        "duplicate_pairs": [],
+        "reading_grade": 10.8,
+        "standards_covered": {
+          "CCSS.ELA-LITERACY.RL.6.2": true,
+          "CCSS.ELA-LITERACY.RL.8.4": true
+        },
+        "cognitive_levels": {
+          "1": 1,
+          "2": 1,
+          "3": 1,
+          "4": 1
+        }
+      },
+      "error": null,
+      "usage": {
+        "calls": 1,
+        "input_tokens": 1373,
+        "output_tokens": 1958
+      },
+      "seconds": 47.87,
+      "privacy_redactions": {
+        "guarded_calls": 1,
+        "total": 0,
+        "by_category": {},
+        "placeholders": [],
+        "unscanned_parts": 0
+      },
+      "questions": [
+        {
+          "id": 1,
+          "type": "mc",
+          "text": "In the poem, the speaker describes one road as \"grassy and wanted wear.\" What does the phrase \"wanted wear\" mean in this context?",
+          "options": [
+            "It was heavily used and worn down by many travelers",
+            "It needed to be walked on more; it lacked the wear of frequent use",
+            "It was damaged and in need of repair",
+            "It was overgrown with grass that wanted to spread"
+          ],
+          "correct_answer": "It needed to be walked on more; it lacked the wear of frequent use",
+          "cognitive_level": "Remember",
+          "cognitive_framework": "blooms",
+          "cognitive_level_number": 1,
+          "sol_standard": "CCSS.ELA-LITERACY.RL.8.4",
+          "points": 1,
+          "correct_index": 1
+        },
+        {
+          "id": 2,
+          "type": "short_answer",
+          "text": "The speaker says, \"Yet knowing how way leads on to way, / I doubted if I should ever come back.\" In your own words, explain what this phrase suggests about the nature of the choices we make in life.",
+          "expected_answer": "The phrase suggests that once a choice is made, it leads to further choices and new paths, making it impossible to return to the original decision point. Choices are cumulative and irreversible; each decision opens new possibilities while closing off others.",
+          "acceptable_answers": [
+            "It means choices lead to more choices, so you can't go back to the original fork in the road",
+            "Once you pick a path, it creates new paths, making the original choice unchangeable",
+            "Decisions are irreversible because each one leads to the next, so you can never truly return to where you started"
+          ],
+          "cognitive_level": "Understand",
+          "cognitive_framework": "blooms",
+          "cognitive_level_number": 2,
+          "sol_standard": "CCSS.ELA-LITERACY.RL.8.4",
+          "points": 1
+        },
+        {
+          "id": 3,
+          "type": "mc",
+          "text": "Which of the following situations best reflects the central theme of \"The Road Not Taken\"?",
+          "options": [
+            "A student who studies every subject equally and excels in all of them",
+            "A person who chooses one career path over another and later reflects on how that single decision shaped the rest of their life",
+            "A traveler who takes a bus to visit multiple cities in a single day",
+            "A reader who finishes one book and immediately starts another without thinking"
+          ],
+          "correct_answer": "A person who chooses one career path over another and later reflects on how that single decision shaped the rest of their life",
+          "cognitive_level": "Apply",
+          "cognitive_framework": "blooms",
+          "cognitive_level_number": 3,
+          "sol_standard": "CCSS.ELA-LITERACY.RL.6.2",
+          "points": 1,
+          "correct_index": 1
+        },
+        {
+          "id": 4,
+          "type": "tf",
+          "text": "The poem presents the two roads as genuinely different in quality and condition, with one clearly being superior to the other from the moment the speaker first sees them.",
+          "is_true": false,
+          "correct_answer": "False",
+          "explanation": "The speaker explicitly states that \"the passing there / Had worn them really about the same\" and that \"both that morning equally lay / In leaves no step had trodden black.\" The roads were essentially identical, and the speaker's later claim of taking \"the one less travelled by\" is a retrospective narrative, not an objective description of a clear difference.",
+          "cognitive_level": "Analyze",
+          "cognitive_framework": "blooms",
+          "cognitive_level_number": 4,
+          "sol_standard": "CCSS.ELA-LITERACY.RL.6.2",
+          "points": 1
+        }
+      ]
+    },
+    {
+      "id": "dickinson-hope",
+      "metrics": {
+        "parse_ok": 1.0,
+        "schema_valid_rate": 1.0,
+        "answer_key_valid_rate": 1.0,
+        "count_match": 1.0,
+        "type_compliance_rate": 1.0,
+        "duplicate_free_rate": 1.0,
+        "reading_level_ok": 1.0,
+        "standard_coverage": 1.0,
+        "cognitive_tag_rate": 1.0,
+        "cognitive_distribution_match": 1.0,
+        "grounding_rate": 1.0,
+        "deterministic_pass": 1.0
+      },
+      "deterministic_pass": true,
+      "failed_checks": [],
+      "details": {
+        "question_count": 4,
+        "types": [
+          "mc",
+          "tf",
+          "short_answer",
+          "mc"
+        ],
+        "issues": [],
+        "duplicate_pairs": [],
+        "reading_grade": 4.9,
+        "standards_covered": {
+          "CCSS.ELA-LITERACY.RL.7.2": true,
+          "CCSS.ELA-LITERACY.RL.8.4": true
+        },
+        "cognitive_levels": {
+          "1": 1,
+          "2": 1,
+          "3": 1,
+          "4": 1
+        }
+      },
+      "error": null,
+      "usage": {
+        "calls": 1,
+        "input_tokens": 1204,
+        "output_tokens": 1682
+      },
+      "seconds": 32.41,
+      "privacy_redactions": {
+        "guarded_calls": 1,
+        "total": 0,
+        "by_category": {},
+        "placeholders": [],
+        "unscanned_parts": 0
+      },
+      "questions": [
+        {
+          "id": 1,
+          "type": "mc",
+          "text": "In the poem, what does hope 'perch' in?",
+          "options": [
+            "the soul",
+            "the heart",
+            "the mind",
+            "the chest"
+          ],
+          "correct_answer": "the soul",
+          "points": 1,
+          "cognitive_level": "Remember",
+          "cognitive_framework": "blooms",
+          "cognitive_level_number": 1,
+          "standard": "CCSS.ELA-LITERACY.RL.8.4",
+          "correct_index": 0
+        },
+        {
+          "id": 2,
+          "type": "tf",
+          "text": "The poem suggests that hope must be fed or maintained by the speaker in order to survive.",
+          "is_true": false,
+          "correct_answer": "False",
+          "points": 1,
+          "cognitive_level": "Understand",
+          "cognitive_framework": "blooms",
+          "cognitive_level_number": 2,
+          "standard": "CCSS.ELA-LITERACY.RL.7.2"
+        },
+        {
+          "id": 3,
+          "type": "short_answer",
+          "text": "Explain how the phrase 'sings the tune without the words' helps convey the nature of hope in the poem.",
+          "expected_answer": "The phrase suggests that hope is an instinctive, wordless presence—like a bird's song that communicates without human language. It conveys that hope exists naturally and does not require explanation or effort to be felt.",
+          "acceptable_answers": [
+            "Hope is wordless and instinctive, like a bird's song",
+            "Hope communicates without needing language or explanation",
+            "Hope is a natural, effortless feeling that does not require words"
+          ],
+          "points": 1,
+          "cognitive_level": "Apply",
+          "cognitive_framework": "blooms",
+          "cognitive_level_number": 3,
+          "standard": "CCSS.ELA-LITERACY.RL.8.4"
+        },
+        {
+          "id": 4,
+          "type": "mc",
+          "text": "How does the poet develop the theme of hope's resilience throughout the poem?",
+          "options": [
+            "By showing hope surviving in 'the chillest land' and 'the strangest sea' without ever asking for anything in return",
+            "By describing hope as a bird that eventually flies away during the worst storms",
+            "By showing that hope only exists in warm, peaceful places and disappears in difficulty",
+            "By suggesting that hope must be fed with a 'crumb' to survive extremity"
+          ],
+          "correct_answer": "By showing hope surviving in 'the chillest land' and 'the strangest sea' without ever asking for anything in return",
+          "points": 1,
+          "cognitive_level": "Analyze",
+          "cognitive_framework": "blooms",
+          "cognitive_level_number": 4,
+          "standard": "CCSS.ELA-LITERACY.RL.7.2",
+          "correct_index": 0
+        }
+      ]
+    },
+    {
+      "id": "lazarus-new-colossus",
+      "metrics": {
+        "parse_ok": 0.0,
+        "schema_valid_rate": 0.0,
+        "answer_key_valid_rate": 0.0,
+        "count_match": 0.0,
+        "type_compliance_rate": 0.0,
+        "duplicate_free_rate": 0.0,
+        "reading_level_ok": 0.0,
+        "standard_coverage": 0.0,
+        "cognitive_tag_rate": 0.0,
+        "cognitive_distribution_match": 0.0,
+        "grounding_rate": 0.0,
+        "deterministic_pass": 0.0
+      },
+      "deterministic_pass": false,
+      "failed_checks": [
+        "parse_ok",
+        "schema_valid_rate",
+        "answer_key_valid_rate",
+        "count_match",
+        "type_compliance_rate",
+        "duplicate_free_rate"
+      ],
+      "details": {
+        "question_count": 0,
+        "types": [],
+        "issues": [],
+        "duplicate_pairs": [],
+        "reading_grade": null,
+        "standards_covered": {
+          "CCSS.ELA-LITERACY.RL.6.1": false,
+          "CCSS.ELA-LITERACY.RL.8.4": false
+        },
+        "cognitive_levels": {}
+      },
+      "error": null,
+      "usage": {
+        "calls": 1,
+        "input_tokens": 1322,
+        "output_tokens": 1791
+      },
+      "seconds": 32.34,
+      "privacy_redactions": {
+        "guarded_calls": 1,
+        "total": 0,
+        "by_category": {},
+        "placeholders": [],
+        "unscanned_parts": 0
+      },
+      "questions": []
+    },
+    {
+      "id": "carroll-alice-bank",
+      "metrics": {
+        "parse_ok": 1.0,
+        "schema_valid_rate": 1.0,
+        "answer_key_valid_rate": 1.0,
+        "count_match": 1.0,
+        "type_compliance_rate": 1.0,
+        "duplicate_free_rate": 1.0,
+        "reading_level_ok": 0.0,
+        "standard_coverage": 1.0,
+        "cognitive_tag_rate": 1.0,
+        "cognitive_distribution_match": 1.0,
+        "grounding_rate": 1.0,
+        "deterministic_pass": 1.0
+      },
+      "deterministic_pass": true,
+      "failed_checks": [],
+      "details": {
+        "question_count": 4,
+        "types": [
+          "mc",
+          "tf",
+          "short_answer",
+          "mc"
+        ],
+        "issues": [],
+        "duplicate_pairs": [],
+        "reading_grade": 10.4,
+        "standards_covered": {
+          "CCSS.ELA-LITERACY.RL.6.1": true,
+          "CCSS.ELA-LITERACY.RL.6.3": true
+        },
+        "cognitive_levels": {
+          "1": 1,
+          "2": 1,
+          "3": 1,
+          "4": 1
+        }
+      },
+      "error": null,
+      "usage": {
+        "calls": 1,
+        "input_tokens": 1268,
+        "output_tokens": 1722
+      },
+      "seconds": 44.79,
+      "privacy_redactions": {
+        "guarded_calls": 1,
+        "total": 0,
+        "by_category": {},
+        "placeholders": [],
+        "unscanned_parts": 0
+      },
+      "questions": [
+        {
+          "id": 1,
+          "type": "mc",
+          "text": "According to the text, what physical characteristic is specifically mentioned about the white rabbit?",
+          "options": [
+            "It had long ears and a fluffy tail",
+            "It had pink eyes",
+            "It had a red bow around its neck",
+            "It had a pocket watch in its paw"
+          ],
+          "correct_answer": "It had pink eyes",
+          "points": 1,
+          "cognitive_level": "Remember",
+          "cognitive_framework": "blooms",
+          "cognitive_level_number": 1,
+          "sol_standard": "CCSS.ELA-LITERACY.RL.6.1",
+          "correct_index": 1
+        },
+        {
+          "id": 2,
+          "type": "tf",
+          "text": "In the passage, the white rabbit's appearance interrupts Alice's consideration of whether to make a daisy-chain.",
+          "is_true": true,
+          "correct_answer": "True",
+          "points": 1,
+          "cognitive_level": "Understand",
+          "cognitive_framework": "blooms",
+          "cognitive_level_number": 2,
+          "sol_standard": "CCSS.ELA-LITERACY.RL.6.3"
+        },
+        {
+          "id": 3,
+          "type": "short_answer",
+          "text": "Cite a specific piece of textual evidence from the passage that shows Alice was bored before the rabbit appeared.",
+          "expected_answer": "Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do",
+          "acceptable_answers": [
+            "having nothing to do",
+            "very tired of sitting by her sister on the bank",
+            "tired of sitting by her sister",
+            "nothing to do"
+          ],
+          "points": 1,
+          "cognitive_level": "Apply",
+          "cognitive_framework": "blooms",
+          "cognitive_level_number": 3,
+          "sol_standard": "CCSS.ELA-LITERACY.RL.6.1"
+        },
+        {
+          "id": 4,
+          "type": "mc",
+          "text": "How does the author structure the passage to create a turning point in the plot?",
+          "options": [
+            "The author places the rabbit's appearance at the very beginning to immediately grab attention",
+            "The author builds a slow, boring scene of Alice's inactivity, then uses the word 'suddenly' to create a sharp contrast that shifts the plot",
+            "The author describes the rabbit first, then explains why Alice was bored",
+            "The author uses dialogue between Alice and her sister to build tension before the rabbit appears"
+          ],
+          "correct_answer": "The author builds a slow, boring scene of Alice's inactivity, then uses the word 'suddenly' to create a sharp contrast that shifts the plot",
+          "points": 1,
+          "cognitive_level": "Analyze",
+          "cognitive_framework": "blooms",
+          "cognitive_level_number": 4,
+          "sol_standard": "CCSS.ELA-LITERACY.RL.6.3",
+          "correct_index": 1
+        }
+      ]
+    },
+    {
+      "id": "carroll-alice-rabbit",
+      "metrics": {
+        "parse_ok": 1.0,
+        "schema_valid_rate": 1.0,
+        "answer_key_valid_rate": 1.0,
+        "count_match": 1.0,
+        "type_compliance_rate": 1.0,
+        "duplicate_free_rate": 1.0,
+        "reading_level_ok": 1.0,
+        "standard_coverage": 1.0,
+        "cognitive_tag_rate": 1.0,
+        "cognitive_distribution_match": 1.0,
+        "grounding_rate": 1.0,
+        "deterministic_pass": 1.0
+      },
+      "deterministic_pass": true,
+      "failed_checks": [],
+      "details": {
+        "question_count": 4,
+        "types": [
+          "mc",
+          "tf",
+          "short_answer",
+          "mc"
+        ],
+        "issues": [],
+        "duplicate_pairs": [],
+        "reading_grade": 9.3,
+        "standards_covered": {
+          "CCSS.ELA-LITERACY.RL.6.3": true,
+          "CCSS.ELA-LITERACY.RL.7.1": true
+        },
+        "cognitive_levels": {
+          "1": 1,
+          "2": 1,
+          "3": 1,
+          "4": 1
+        }
+      },
+      "error": null,
+      "usage": {
+        "calls": 1,
+        "input_tokens": 1330,
+        "output_tokens": 1633
+      },
+      "seconds": 32.26,
+      "privacy_redactions": {
+        "guarded_calls": 1,
+        "total": 0,
+        "by_category": {},
+        "placeholders": [],
+        "unscanned_parts": 0
+      },
+      "questions": [
+        {
+          "id": 1,
+          "type": "mc",
+          "text": "According to the passage, what did the Rabbit take out of its waistcoat-pocket?",
+          "options": [
+            "A small key",
+            "A pocket watch",
+            "A folded letter",
+            "A silver coin"
+          ],
+          "correct_answer": "A pocket watch",
+          "points": 1,
+          "cognitive_level": "Remember",
+          "cognitive_framework": "blooms",
+          "cognitive_level_number": 1,
+          "standard": "CCSS.ELA-LITERACY.RL.7.1",
+          "correct_index": 1
+        },
+        {
+          "id": 2,
+          "type": "tf",
+          "text": "Alice immediately recognized the Rabbit's behavior as strange and unusual the moment she first heard it speak.",
+          "is_true": false,
+          "correct_answer": "False",
+          "points": 1,
+          "cognitive_level": "Understand",
+          "cognitive_framework": "blooms",
+          "cognitive_level_number": 2,
+          "standard": "CCSS.ELA-LITERACY.RL.6.3"
+        },
+        {
+          "id": 3,
+          "type": "short_answer",
+          "text": "Trace how Alice's reaction to the Rabbit changes throughout the passage. Cite at least two specific phrases from the text to support your answer.",
+          "expected_answer": "Alice's reaction shifts from indifference to curiosity and action. Initially, she found the Rabbit's behavior natural: 'it all seemed quite natural.' However, when the Rabbit pulled out a watch, her reaction changed: 'it flashed across her mind that she had never before seen a rabbit with either a waistcoat-pocket, or a watch.' Finally, she was 'burning with curiosity' and ran after the Rabbit into the hole.",
+          "acceptable_answers": [
+            "Alice went from thinking it was natural to being curious and running after the rabbit",
+            "She first thought it was normal, then was surprised by the watch, then ran after the rabbit out of curiosity"
+          ],
+          "points": 1,
+          "cognitive_level": "Apply",
+          "cognitive_framework": "blooms",
+          "cognitive_level_number": 3,
+          "standard": "CCSS.ELA-LITERACY.RL.7.1"
+        },
+        {
+          "id": 4,
+          "type": "mc",
+          "text": "What is the author's purpose in including the parenthetical statement: '(when she thought it over afterwards, it occurred to her that she ought to have wondered at this, but at the time it all seemed quite natural;)'?",
+          "options": [
+            "To show that Alice is forgetful and unreliable as a narrator",
+            "To create dramatic irony by signaling to the reader that the situation is actually extraordinary",
+            "To explain that Alice was too young to understand what she was seeing",
+            "To indicate that talking rabbits were common in that part of the country"
+          ],
+          "correct_answer": "To create dramatic irony by signaling to the reader that the situation is actually extraordinary",
+          "points": 1,
+          "cognitive_level": "Analyze",
+          "cognitive_framework": "blooms",
+          "cognitive_level_number": 4,
+          "standard": "CCSS.ELA-LITERACY.RL.7.1",
+          "correct_index": 1
+        }
+      ]
+    },
+    {
+      "id": "carroll-alice-falling",
+      "metrics": {
+        "parse_ok": 1.0,
+        "schema_valid_rate": 1.0,
+        "answer_key_valid_rate": 1.0,
+        "count_match": 1.0,
+        "type_compliance_rate": 1.0,
+        "duplicate_free_rate": 1.0,
+        "reading_level_ok": 1.0,
+        "standard_coverage": 1.0,
+        "cognitive_tag_rate": 1.0,
+        "cognitive_distribution_match": 1.0,
+        "grounding_rate": 1.0,
+        "deterministic_pass": 1.0
+      },
+      "deterministic_pass": true,
+      "failed_checks": [],
+      "details": {
+        "question_count": 4,
+        "types": [
+          "mc",
+          "tf",
+          "short_answer",
+          "mc"
+        ],
+        "issues": [],
+        "duplicate_pairs": [],
+        "reading_grade": 9.1,
+        "standards_covered": {
+          "CCSS.ELA-LITERACY.RL.6.3": true,
+          "CCSS.ELA-LITERACY.RL.8.1": true
+        },
+        "cognitive_levels": {
+          "1": 1,
+          "2": 1,
+          "3": 1,
+          "4": 1
+        }
+      },
+      "error": null,
+      "usage": {
+        "calls": 1,
+        "input_tokens": 1427,
+        "output_tokens": 1798
+      },
+      "seconds": 34.18,
+      "privacy_redactions": {
+        "guarded_calls": 1,
+        "total": 0,
+        "by_category": {},
+        "placeholders": [],
+        "unscanned_parts": 0
+      },
+      "questions": [
+        {
+          "id": 1,
+          "type": "mc",
+          "text": "What was the label on the jar Alice took from one of the shelves while falling?",
+          "options": [
+            "ORANGE MARMALADE",
+            "APPLE JAM",
+            "STRAWBERRY PRESERVE",
+            "HONEY"
+          ],
+          "correct_answer": "ORANGE MARMALADE",
+          "points": 1,
+          "cognitive_level": "Remember",
+          "cognitive_framework": "blooms",
+          "cognitive_level_number": 1,
+          "standard": "CCSS.ELA-LITERACY.RL.6.3",
+          "correct_index": 0
+        },
+        {
+          "id": 2,
+          "type": "tf",
+          "text": "Alice dropped the empty jar because she was afraid it would break on the way down.",
+          "is_true": false,
+          "correct_answer": "False",
+          "explanation": "Alice did not drop the jar. She was afraid of killing somebody underneath, so she managed to put it into one of the cupboards as she fell past it.",
+          "points": 1,
+          "cognitive_level": "Understand",
+          "cognitive_framework": "blooms",
+          "cognitive_level_number": 2,
+          "standard": "CCSS.ELA-LITERACY.RL.6.3"
+        },
+        {
+          "id": 3,
+          "type": "short_answer",
+          "text": "The author describes the sides of the well as being 'filled with cupboards and book-shelves' with 'maps and pictures hung upon pegs.' Cite this detail and explain how it contributes to the unfolding of the plot in this passage.",
+          "expected_answer": "The detail of cupboards, book-shelves, maps, and pictures shows that Alice is not falling into a natural well but into a domestic, almost home-like space. This advances the plot by establishing the fantastical, absurd world she is entering and gives her something to interact with (taking the marmalade jar), which moves the story forward and deepens the sense of wonder and disorientation.",
+          "acceptable_answers": [
+            "The cupboards and shelves show the well is not natural but a strange domestic space, advancing the plot by making the world feel fantastical and giving Alice something to interact with.",
+            "This detail develops the plot by revealing the well is filled with household items, creating a surreal setting and prompting Alice to take the jar, which moves the story forward.",
+            "It shows the well is like a house, which makes the situation absurd and sets up the fantastical world, and it gives Alice a reason to interact with her surroundings, advancing the plot."
+          ],
+          "points": 1,
+          "cognitive_level": "Apply",
+          "cognitive_framework": "blooms",
+          "cognitive_level_number": 3,
+          "standard": "CCSS.ELA-LITERACY.RL.6.3"
+        },
+        {
+          "id": 4,
+          "type": "mc",
+          "text": "A student argues that the text suggests Alice is falling very slowly rather than the well simply being very deep. Which piece of textual evidence most strongly supports this analysis?",
+          "options": [
+            "she had not a moment to think about stopping herself",
+            "she had plenty of time as she went down to look about her",
+            "it was too dark to see anything",
+            "she did not like to drop the jar for fear of killing somebody underneath"
+          ],
+          "correct_answer": "she had plenty of time as she went down to look about her",
+          "points": 1,
+          "cognitive_level": "Analyze",
+          "cognitive_framework": "blooms",
+          "cognitive_level_number": 4,
+          "standard": "CCSS.ELA-LITERACY.RL.8.1",
+          "correct_index": 1
+        }
+      ]
+    },
+    {
+      "id": "carroll-alice-down-down",
+      "metrics": {
+        "parse_ok": 1.0,
+        "schema_valid_rate": 1.0,
+        "answer_key_valid_rate": 1.0,
+        "count_match": 1.0,
+        "type_compliance_rate": 1.0,
+        "duplicate_free_rate": 1.0,
+        "reading_level_ok": 0.0,
+        "standard_coverage": 1.0,
+        "cognitive_tag_rate": 1.0,
+        "cognitive_distribution_match": 1.0,
+        "grounding_rate": 1.0,
+        "deterministic_pass": 1.0
+      },
+      "deterministic_pass": true,
+      "failed_checks": [],
+      "details": {
+        "question_count": 4,
+        "types": [
+          "mc",
+          "tf",
+          "short_answer",
+          "mc"
+        ],
+        "issues": [],
+        "duplicate_pairs": [],
+        "reading_grade": 10.7,
+        "standards_covered": {
+          "CCSS.ELA-LITERACY.RL.7.1": true,
+          "CCSS.ELA-LITERACY.L.7.4": true
+        },
+        "cognitive_levels": {
+          "1": 1,
+          "2": 1,
+          "3": 1,
+          "4": 1
+        }
+      },
+      "error": null,
+      "usage": {
+        "calls": 1,
+        "input_tokens": 1333,
+        "output_tokens": 1614
+      },
+      "seconds": 32.29,
+      "privacy_redactions": {
+        "guarded_calls": 1,
+        "total": 0,
+        "by_category": {},
+        "placeholders": [],
+        "unscanned_parts": 0
+      },
+      "questions": [
+        {
+          "id": 1,
+          "type": "mc",
+          "text": "According to the passage, what distance does Alice estimate she has fallen?",
+          "options": [
+            "Four hundred miles",
+            "Four thousand miles",
+            "Forty thousand miles",
+            "Four hundred thousand miles"
+          ],
+          "correct_answer": "Four thousand miles",
+          "cognitive_level": "Remember",
+          "cognitive_framework": "blooms",
+          "cognitive_level_number": 1,
+          "sol_standard": "CCSS.ELA-LITERACY.RL.7.1",
+          "points": 1,
+          "correct_index": 1
+        },
+        {
+          "id": 2,
+          "type": "tf",
+          "text": "Alice has a clear and accurate understanding of what Latitude and Longitude mean when she uses those words in her thoughts.",
+          "is_true": false,
+          "correct_answer": "False",
+          "cognitive_level": "Understand",
+          "cognitive_framework": "blooms",
+          "cognitive_level_number": 2,
+          "sol_standard": "CCSS.ELA-LITERACY.L.7.4",
+          "points": 1
+        },
+        {
+          "id": 3,
+          "type": "short_answer",
+          "text": "The narrator explains that Alice \"had learnt several things of this sort in her lessons in the schoolroom\" and that \"it was good practice to say it over.\" Cite this evidence and explain how it helps the reader understand Alice's motivation for reciting facts while falling.",
+          "expected_answer": "The evidence shows that Alice is using the fall as an opportunity to practice and recall what she learned in school, even though there is no one to listen. This reveals that she is eager to demonstrate her knowledge and treats the situation as a chance to review her schoolroom lessons.",
+          "acceptable_answers": [
+            "Alice is practicing what she learned in school even though no one is listening",
+            "She uses the fall as an opportunity to review her schoolroom knowledge",
+            "The passage shows Alice wants to show off her knowledge and practice saying it over"
+          ],
+          "cognitive_level": "Apply",
+          "cognitive_framework": "blooms",
+          "cognitive_level_number": 3,
+          "sol_standard": "CCSS.ELA-LITERACY.RL.7.1",
+          "points": 1
+        },
+        {
+          "id": 4,
+          "type": "mc",
+          "text": "Analyze how Carroll's use of the words \"Latitude\" and \"Longitude\" serves a dual purpose in this passage. What is the best interpretation?",
+          "options": [
+            "They prove Alice is a geography expert and the narrator is mocking her for showing off",
+            "They reveal Alice's complete ignorance of the words' meanings while creating humor through her pretentious use of \"nice grand words to say\"",
+            "They provide the reader with accurate geographical coordinates of where Alice has fallen in the earth",
+            "They indicate that Alice is attempting to solve a complex mathematical problem using schoolroom formulas"
+          ],
+          "correct_answer": "They reveal Alice's complete ignorance of the words' meanings while creating humor through her pretentious use of \"nice grand words to say\"",
+          "cognitive_level": "Analyze",
+          "cognitive_framework": "blooms",
+          "cognitive_level_number": 4,
+          "sol_standard": "CCSS.ELA-LITERACY.L.7.4",
+          "points": 1,
+          "correct_index": 1
+        }
+      ]
+    }
+  ]
+}
