@@ -613,6 +613,7 @@ def main():
     from src.cli.context_pack_commands import register_context_pack_commands
     from src.cli.eval_commands import register_eval_commands
     from src.cli.lesson_plan_commands import register_lesson_plan_commands
+    from src.cli.model_lab_commands import register_model_lab_commands
     from src.cli.privacy_commands import register_privacy_commands
     from src.cli.provider_commands import register_provider_commands
     from src.cli.quiz_commands import register_quiz_commands
@@ -639,6 +640,7 @@ def main():
     register_privacy_commands(subparsers)
     register_context_pack_commands(subparsers)
     register_eval_commands(subparsers)
+    register_model_lab_commands(subparsers)
 
     args = parser.parse_args()
 
@@ -746,6 +748,10 @@ def main():
         from src.cli.context_pack_commands import handle_context_pack
 
         handle_context_pack(config, args)
+    elif args.command == "model-lab":
+        from src.cli.model_lab_commands import handle_model_lab
+
+        handle_model_lab(config, args)
     elif args.command == "eval":
         from src.cli.eval_commands import handle_eval
 

@@ -130,6 +130,13 @@ QuizWeaver is built on research-backed principles for responsible use of languag
 - **Compare models and prompts** -- `python main.py eval run --set <name> --route <route>` stores a result per set version, route, model, prompt version and date; `eval compare` shows what changed
 - **Regression gate** -- Committed Mock baselines and a CI workflow fail a pull request when any quality metric drops. See [docs/EVALUATION.md](docs/EVALUATION.md) and [ADR 0005](docs/adr/0005-evaluation-harness.md)
 
+### Model Lab
+- **Same context, different models** -- Pick a saved context pack and two or three model routes (for example Mock, a local Ollama model and a cloud model); each route writes the same quiz from exactly the same class context
+- **Checked side by side** -- Each route's questions are scored with the evaluation harness's own rule-based checks: structure and answer keys, question count and types, reading level, standard coverage, Bloom's/DOK levels and grounding in the pack, with an optional Critic score
+- **Cost and time up front and after** -- Each route shows its data-policy tag and estimated cost before you run, and the actual cost (from the gateway's usage ledger) and time afterwards. Routes the data policy refuses are shown as refused, not hidden; the privacy guard and your monthly budget apply to every request
+- **Plain-language notes** -- Rule-based notes explain why the outputs differ (for example "Route B's questions read about 2 grades higher than Route A's") and always remind you that one run is a sample and that checks are not a verdict on quality
+- **Saved per class** -- Revisit or delete comparisons later; no prompt text is stored. CLI: `python main.py model-lab plan|run|list|show|delete`. See [ADR 0010](docs/adr/0010-model-lab.md)
+
 ### AI Literacy & Transparency (Glass Box)
 - **Prompt Summary** -- After generation, teachers can see exactly what prompt was sent to the language model and what context was included
 - **Critic Feedback** -- When the quality critic rejects questions, rejection reasons are shown so teachers understand why
@@ -288,6 +295,7 @@ QuizWeaver/
 │   ├── reteach_generator.py   # LLM-generated re-teach suggestions
 │   ├── exit_ticket_generator.py # Quick formative assessments (1-5 questions)
 │   ├── critic_validation.py   # Structured validation rules for critic agent
+│   ├── model_lab.py           # Model Lab: one context pack on 2-3 routes, scored and explained
 │   ├── export.py              # CSV, DOCX, GIFT, PDF, QTI, Quizizz export
 │   ├── study_export.py        # Flashcard TSV/CSV, study material PDF/DOCX
 │   ├── rubric_export.py       # Rubric CSV, DOCX, PDF
@@ -347,6 +355,7 @@ QuizWeaver/
 | `/classes/<id>` | Class detail with knowledge depth, lessons, quizzes |
 | `/classes/<id>/roster` | Roster names the privacy guard removes from every request |
 | `/classes/<id>/context-packs` | Context Builder: see, edit, price and save the classroom context sent to the model |
+| `/classes/<id>/model-lab` | Model Lab: the same context pack on 2-3 model routes, checked and explained side by side |
 | `/generate` | Generate a quiz for a class |
 | `/generate/topics` | Generate from specific topics |
 | `/quizzes` | Browse all quizzes with search and filtering |
@@ -391,7 +400,7 @@ See [docs/EVALUATION.md](docs/EVALUATION.md) for adding a set and refreshing a b
 
 ### Database
 
-17 migration scripts, idempotent (safe to run multiple times):
+19 migration scripts, idempotent (safe to run multiple times):
 
 | Table | Purpose |
 |-------|---------|
@@ -405,6 +414,7 @@ See [docs/EVALUATION.md](docs/EVALUATION.md) for adding a set and refreshing a b
 | `question_bank` | Saved/favorite questions |
 | `users` | Teacher authentication |
 | `context_packs` | Saved, teacher-reviewed class context per class section (ADR 0004) |
+| `model_lab_comparisons` | Saved Model Lab comparisons per class section, without prompt text (ADR 0010) |
 
 ---
 

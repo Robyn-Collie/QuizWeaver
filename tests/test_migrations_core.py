@@ -103,6 +103,9 @@ def mini_migrations(tmp_path):
         "CREATE TABLE IF NOT EXISTS context_packs (\n"
         "    id INTEGER PRIMARY KEY\n"
         ");\n"
+        "CREATE TABLE IF NOT EXISTS model_lab_comparisons (\n"
+        "    id INTEGER PRIMARY KEY\n"
+        ");\n"
     )
     (mig_dir / "001_init.sql").write_text(sql)
     return str(mig_dir)

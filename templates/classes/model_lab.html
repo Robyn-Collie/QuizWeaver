@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}Model Lab: {{ class_obj.name }} - QuizWeaver{% endblock %}
+
+{% block content %}
+<h1>Model Lab for {{ class_obj.name }}</h1>
+
+<div class="glass-box-subsection">
+    <p><strong>What the Model Lab does:</strong> it sends the same saved context pack to two or three models and asks each for the same quiz. You see every model's questions side by side with the same rule-based checks: answer keys, reading level, standards, Bloom's or DOK levels, and how closely the questions stick to your context. You also see what each run cost and how long it took.</p>
+    <p>Different models give different answers to the same request. Comparing them on your own class's material is the honest way to choose one. Every request still goes through the privacy guard, the data policy and your monthly budget.</p>
+</div>
+
+<div class="section-actions">
+    <a href="/classes/{{ class_obj.id }}" class="btn btn-secondary">Back to Class</a>
+    <a href="/classes/{{ class_obj.id }}/context-packs" class="btn btn-secondary">Context Packs</a>
+</div>
+
+{% if problems %}
+<div class="alert alert-error" role="alert">
+    <ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+{% if not packs %}
+<p>This class has no saved context packs yet. <a href="/classes/{{ class_obj.id }}/context-packs/new">Build a context pack</a> first; the Model Lab sends a saved pack so every model gets exactly the same context.</p>
+{% else %}
+<form method="GET" action="/classes/{{ class_obj.id }}/model-lab" class="form-group">
+    <label for="pack_id">Context pack</label>
+    <select id="pack_id" name="pack_id">
+        {% for p in packs %}
+        <option value="{{ p.id }}" {% if pack and p.id == pack.id %}selected{% endif %}>{{ p.name }}</option>
+        {% endfor %}
+    </select>
+    <label for="num_questions">Questions per model</label>
+    <input type="number" id="num_questions" name="num_questions" min="1" max="20" value="{{ settings.num_questions }}">
+    <label><input type="checkbox" name="critic" value="1" {% if settings.critic %}checked{% endif %}> Also ask each model's reviewer (the Critic) for a score. This roughly doubles cost and time.</label>
+    <button type="submit" class="btn btn-secondary">Update estimates</button>
+</form>
+
+<form method="POST" action="/classes/{{ class_obj.id }}/model-lab" class="model-lab-form" onsubmit="return modelLabConfirm(this)">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+    <input type="hidden" name="pack_id" value="{{ pack.id }}"/>
+    <input type="hidden" name="num_questions" value="{{ settings.num_questions }}"/>
+    {% if settings.critic %}<input type="hidden" name="critic" value="1"/>{% endif %}
+    <p>Context pack: <strong>{{ pack.name }}</strong> (~{{ "{:,}".format(pack.summary().total_tokens) }} tokens),
+    {{ settings.num_questions }} questions per model, Critic {{ 'on' if settings.critic else 'off' }}. The estimates below are for these settings; change them above and press Update estimates.</p>
+
+    <div class="form-group">
+        <label for="difficulty">Difficulty (1-5)</label>
+        <input type="number" id="difficulty" name="difficulty" min="1" max="5" value="{{ settings.difficulty }}">
+        <label for="cognitive_framework">Cognitive levels</label>
+        <select id="cognitive_framework" name="cognitive_framework">
+            <option value="" {% if not settings.cognitive_framework %}selected{% endif %}>None</option>
+            <option value="blooms" {% if settings.cognitive_framework == 'blooms' %}selected{% endif %}>Bloom's</option>
+            <option value="dok" {% if settings.cognitive_framework == 'dok' %}selected{% endif %}>Webb's DOK</option>
+        </select>
+    </div>
+
+    <fieldset class="form-group">
+        <legend>Question types</legend>
+        {% for t in question_types %}
+        <label><input type="checkbox" name="question_types" value="{{ t }}" {% if t in settings.question_types %}checked{% endif %}> {{ t }}</label>
+        {% endfor %}
+    </fieldset>
+
+    <h2>Routes (pick 2 or 3)</h2>
+    <p>This request is held to the <strong>{{ plan.required_policy }}</strong> data policy or stricter: {{ plan.required_description }}</p>
+    {% if plan.budget.cap %}
+    <p>Monthly budget: ${{ "%.2f"|format(plan.budget.spent) }} of ${{ "%.2f"|format(plan.budget.cap) }} spent, ${{ "%.2f"|format(plan.budget.remaining) }} left. Cloud routes stop at the cap; Mock and local routes are free.</p>
+    {% endif %}
+    <table class="data-table model-lab-routes">
+        <thead>
+            <tr><th>Compare</th><th>Route</th><th>Model</th><th>Data policy</th><th>Estimated cost per run</th><th>Status</th></tr>
+        </thead>
+        <tbody>
+            {% for r in plan.routes %}
+            <tr class="{% if not r.allowed %}route-refused{% endif %}">
+                <td><input type="checkbox" name="routes" value="{{ r.name }}" aria-label="Compare {{ r.label }}" data-paid="{{ '0' if r.free else '1' }}" {% if r.name in selected and r.allowed and not r.needs_key %}checked{% endif %} {% if not r.allowed or r.needs_key %}disabled{% endif %}></td>
+                <td>{{ r.label }}</td>
+                <td><code>{{ r.model }}</code></td>
+                <td><span class="policy-tag policy-{{ r.policy }}">{{ r.policy }}</span><br><small>{{ r.policy_description }}</small></td>
+                <td>{% if r.estimate %}{% if r.free %}$0 (free){% else %}~${{ "%.4f"|format(r.estimate.cost_usd) }}{% endif %}<br><small>~{{ "{:,}".format(r.estimate.input_tokens) }} in / ~{{ "{:,}".format(r.estimate.output_tokens) }} out tokens</small>{% else %}-{% endif %}</td>
+                <td>
+                    {% if not r.allowed %}<strong>Refused by data policy.</strong> <small>{{ r.refusal }}</small>
+                    {% elif r.needs_key %}Not set up: needs an API key in <code>{{ r.key_env }}</code> (.env).
+                    {% else %}Available{% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    <p><small>Estimates use about four characters per token and a fixed allowance per question. The actual cost is read from the gateway's usage ledger after the run. Routes run one after another, so a local model has your computer to itself; a local model can take a minute or more.</small></p>
+
+    <button type="submit" class="btn btn-primary">Run comparison</button>
+</form>
+<script>
+function modelLabConfirm(form) {
+    var paid = Array.prototype.filter.call(form.querySelectorAll('input[name="routes"]:checked'), function (box) {
+        return box.dataset.paid === "1";
+    });
+    if (!paid.length) { return true; }
+    return confirm("This comparison calls " + paid.length + " paid route(s). The estimated cost is shown in the table. Continue?");
+}
+</script>
+{% endif %}
+
+<h2>Saved comparisons</h2>
+{% if comparisons %}
+<table class="data-table">
+    <thead><tr><th>When</th><th>Context pack</th><th>Routes</th><th></th></tr></thead>
+    <tbody>
+        {% for c in comparisons %}
+        <tr>
+            <td><a href="/classes/{{ class_obj.id }}/model-lab/{{ c.id }}">{{ c.saved_at or 'view' }}</a></td>
+            <td>{{ c.pack_name }}</td>
+            <td>{% for r in c.routes %}{{ r.letter }}: {{ r.label }}{% if r.status != 'ok' %} ({{ r.status|replace('_', ' ') }}){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}</td>
+            <td>
+                <form method="POST" action="/classes/{{ class_obj.id }}/model-lab/{{ c.id }}/delete" class="inline-form" onsubmit="return confirm('Delete this comparison?')">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                    <button type="submit" class="btn btn-danger">Delete</button>
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p>No saved comparisons yet.</p>
+{% endif %}
+{% endblock %}

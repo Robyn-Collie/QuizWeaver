@@ -1887,3 +1887,92 @@ class TestEvalCommands:
         for bad in ("2", "-0.1", "nan"):
             assert handle_eval(mock_config, _eval_args("baseline", str(out_file), "--tolerance", bad)) == 2
         assert "--tolerance must be" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
+# Model Lab commands (ADR 0010)
+# ---------------------------------------------------------------------------
+
+
+def _lab_args(command, class_id, **kw):
+    base = {"lab_command": command, "class_id": class_id}
+    if command in ("plan", "run"):
+        base.update(
+            {"pack_id": 1, "count": 2, "types": ["mc", "tf"], "framework": None, "difficulty": 3, "critic": False}
+        )
+    if command == "run":
+        base.update({"routes": ["mock", "local-test"], "yes": False})
+    base.update(kw)
+    return argparse.Namespace(**base)
+
+
+@pytest.fixture
+def lab_config(mock_config, temp_db, sample_class):
+    from src.context_pack import draft_pack, save_pack
+
+    _, session, _ = temp_db
+    save_pack(session, draft_pack(session, sample_class, name="Lab pack"))
+    cfg = dict(mock_config)
+    cfg["llm"] = {
+        "provider": "mock",
+        "routes": {
+            "local-test": {"model": "ollama_chat/qwen-test", "policy": "local", "api_base": "http://localhost:11434"},
+            "cloud-test": {"model": "openai/gpt-4o-mini", "policy": "standard", "api_key": "test-key-not-real"},
+        },
+    }
+    return cfg
+
+
+class TestModelLabCommands:
+    def test_plan_lists_routes_policy_and_refusals(self, lab_config, sample_class, capsys):
+        from src.cli.model_lab_commands import handle_model_lab
+
+        lab_config["gateway"] = {"task_policies": {"quiz_generation": "local"}}
+        handle_model_lab(lab_config, _lab_args("plan", sample_class))
+        out = capsys.readouterr().out
+        assert "Policy floor for this request: local" in out
+        assert "local-test" in out and "$0 (free)" in out
+        assert "cloud-test" in out and "[REFUSED]" in out
+
+    def test_run_list_show_delete(self, lab_config, sample_class, capsys, fake_litellm):
+        from src.cli.model_lab_commands import handle_model_lab
+
+        fake_litellm.reply = '[{"type": "mc", "text": "What does a cell membrane do?", "options": ["Controls what enters", "Makes food", "Stores DNA", "Moves the cell"], "correct_index": 0, "points": 1}]'
+        handle_model_lab(lab_config, _lab_args("run", sample_class))
+        out = capsys.readouterr().out
+        assert "[OK] Saved comparison 1" in out
+        assert "Why the outputs differ:" in out
+        assert "What does a cell membrane do?" in out
+
+        handle_model_lab(lab_config, _lab_args("list", sample_class))
+        assert "[1]" in capsys.readouterr().out
+        handle_model_lab(lab_config, _lab_args("show", sample_class, comparison_id=1))
+        assert "Route B: local-test" in capsys.readouterr().out
+        handle_model_lab(lab_config, _lab_args("delete", sample_class, comparison_id=1))
+        assert "[OK] Deleted comparison 1." in capsys.readouterr().out
+
+    def test_paid_route_needs_confirmation(self, lab_config, sample_class, capsys, fake_litellm, monkeypatch):
+        from src.cli.model_lab_commands import handle_model_lab
+
+        monkeypatch.setattr("builtins.input", lambda: "no")
+        handle_model_lab(lab_config, _lab_args("run", sample_class, routes=["mock", "cloud-test"]))
+        out = capsys.readouterr().out
+        assert "[WARNING] Paid routes will be called: cloud-test" in out
+        assert "[FAIL] Nothing was run." in out
+        assert fake_litellm.calls == []
+
+    def test_invalid_request(self, lab_config, sample_class, capsys):
+        from src.cli.model_lab_commands import handle_model_lab
+
+        handle_model_lab(lab_config, _lab_args("run", sample_class, routes=["mock"]))
+        assert "[FAIL] Comparison not run" in capsys.readouterr().out
+
+    def test_pack_or_comparison_from_other_class_not_found(self, lab_config, sample_class, temp_db, capsys):
+        from src.cli.model_lab_commands import handle_model_lab
+
+        _, session, _ = temp_db
+        other = create_class(session, name="Other Class").id
+        handle_model_lab(lab_config, _lab_args("plan", other))
+        assert "not found for this class" in capsys.readouterr().out
+        handle_model_lab(lab_config, _lab_args("show", other, comparison_id=1))
+        assert "not found for this class" in capsys.readouterr().out
