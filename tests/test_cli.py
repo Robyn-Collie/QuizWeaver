@@ -1785,6 +1785,30 @@ class TestServiceLayerCommands:
         )
         assert "[FAIL] No user named 'nobody'." in capsys.readouterr().out
 
+    def test_oauth_links_list_and_unlink(self, mock_config, temp_db, capsys):
+        from src.cli.tools_commands import handle_oauth_links
+        from src.database import OAuthIdentity
+        from src.web.auth import create_user
+
+        _, session, _ = temp_db
+        user = create_user(session, "cli_teacher", "longpassword1")
+        session.add(OAuthIdentity(user_id=user.id, provider="google", subject="sub-1", email="t@school.example"))
+        session.commit()
+
+        def run(**kw):
+            base = {"user": "cli_teacher", "provider": None}
+            base.update(kw)
+            handle_oauth_links(mock_config, argparse.Namespace(**base))
+            return capsys.readouterr().out
+
+        out = run(action="list")
+        assert "OAuth sign-in: off" in out and "Google" in out and "t@school.example" in out
+        assert "[FAIL] --provider is required" in run(action="unlink")
+        assert "[OK] Unlinked Google" in run(action="unlink", provider="google")
+        assert "No linked accounts." in run(action="list")
+        assert "[FAIL]" in run(action="unlink", provider="google")
+        assert "[FAIL] No user named 'nobody'." in run(action="list", user="nobody")
+
 
 # ---------------------------------------------------------------------------
 # Context pack commands (ADR 0004)

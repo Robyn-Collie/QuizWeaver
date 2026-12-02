@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% block title %}Linked sign-in accounts - QuizWeaver{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Linked sign-in accounts</h1>
+</div>
+
+<p>
+    Link a Google or Microsoft account to sign in without your QuizWeaver password. QuizWeaver only
+    learns which account you used and its verified email address; it never sees that account's password,
+    and nothing about your classes is sent to the provider.
+</p>
+
+<table class="table">
+    <thead>
+        <tr><th scope="col">Provider</th><th scope="col">Account</th><th scope="col">Last sign-in</th><th scope="col"><span class="sr-only">Actions</span></th></tr>
+    </thead>
+    <tbody>
+    {% for name, label in oauth_providers %}
+        {% set row = (linked | selectattr("provider", "equalto", name) | list | first) if name in linked_providers else none %}
+        <tr>
+            <td>{{ label }}</td>
+            <td>{{ row.email if row else "not linked" }}</td>
+            <td>{{ row.last_login_at.strftime("%Y-%m-%d %H:%M") if row and row.last_login_at else "" }}</td>
+            <td>
+                {% if row %}
+                <form method="POST" action="{{ url_for('auth.oauth_unlink', provider=name) }}" style="display:inline">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                    <button type="submit" class="btn btn-secondary btn-sm">Unlink</button>
+                </form>
+                {% else %}
+                <form method="POST" action="{{ url_for('auth.oauth_link', provider=name) }}" style="display:inline">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                    <button type="submit" class="btn btn-primary btn-sm">Link {{ label }} account</button>
+                </form>
+                {% endif %}
+            </td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+<p><a href="/settings">Back to settings</a></p>
+{% endblock %}
