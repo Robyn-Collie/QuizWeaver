@@ -62,13 +62,15 @@ entry points: `research_summary` (tables and manifest as data) and `export_resea
    cells, and knows that every *named* hidden cell is at least `k` (or it would have been
    bucketed). With `m` named cells hidden, "Other" is therefore at most `hidden total - m·k`.
    Cells are added, smallest first, until that bound is itself at least `k`, so it rules out no
-   small value. The rule is checked on the quantities that add up across cells: questions, or
+   small value. At least one named cell is always hidden with "Other", even when "Other" is
+   large in one measure (a single student over many records), so it is never recovered exactly. The rule is checked on the quantities that add up across cells: questions, or
    student results (sum of sample sizes) and records. If no choice of cells achieves it, only a
    suppressed total is shown, without even the list of categories; the same happens when the
    whole table is below `k`.
-8. **Nested across minimums.** The plan at a raised `k` starts from the plan at 10: whatever is
-   bucketed or hidden at 10 stays so at any larger `k`, and "Other" stays hidden once hidden. So
-   two exports at different minimums publish nothing that one of them alone does not.
+8. **Nested across minimums.** The plan at `k` is built by chaining through every minimum from
+   10 up to `k`, each step starting from the one before: whatever is bucketed or hidden at one
+   minimum stays so at every larger one, and "Other" stays hidden once hidden. So two exports at
+   any two minimums publish nothing that the lower one alone does not.
 9. **Manifest.** `manifest.json` records the format version, `k`, the per-cell record minimum,
    the number of sections covered, the period in weeks (only when some performance data is
    published, so a lone small record's week never shows), the rules in plain language, the
@@ -131,3 +133,6 @@ No migration was needed.
   complement rule too tight (a hidden "Other" of 1 could be pinned from bounds), that exports at
   different `k` could be differenced, that per-section student sums over-count shared cohorts,
   and that imported standard codes were trusted as labels. All four were fixed as described above.
+  A second pass found that "Other" could still be the only hidden cell when it was small in
+  students but not in student results, and that two raised minimums were nested only to 10, not
+  to each other; the always-one-complement rule and the chained plan fix those.

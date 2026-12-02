@@ -294,7 +294,7 @@ class TestComplementarySuppression:
             if stats.whole_table_suppressed:
                 assert [r.group for r in t.rows] == [TOTAL_LABEL]
                 continue
-            plan = research._plan(cells, unit, k, research._plan(cells, unit, 10, research._Plan()))
+            plan = research._chained_plan(cells, unit, k)
             published = [label for label in cells if label not in plan.bucket and label not in plan.hidden]
             for label in published:  # every published cell meets the minimum on its own
                 assert not research._small(cells[label], unit, k)
@@ -310,24 +310,46 @@ class TestComplementarySuppression:
 
     @pytest.mark.parametrize("unit", ["questions", "students"])
     def test_raising_the_minimum_never_publishes_what_was_hidden(self, unit):
-        """Exports at k=10 and a larger k cannot be differenced against each other."""
+        """Exports at any two minimums are nested, so they cannot be differenced."""
         rng = random.Random(f"nested-{unit}")
-        for _ in range(400):
+        ks = (10, 11, 13, 15, 16, 20, 40)
+        for _ in range(250):
             cells = _random_cells(rng, unit)
-            base = research._plan(cells, unit, 10, research._Plan())
-            for k in (11, 13, 20, 40):
-                raised = research._plan(cells, unit, k, base)
-                if base.whole:
-                    assert raised.whole
-                if raised.whole:
+            plans = {k: research._chained_plan(cells, unit, k) for k in ks}
+            for low, high in zip(ks, ks[1:]):
+                a, b = plans[low], plans[high]
+                if a.whole:
+                    assert b.whole
+                if b.whole:
                     continue
-                assert base.bucket <= raised.bucket
-                assert base.hidden <= raised.hidden | raised.bucket
-                if base.other_hidden:
-                    assert raised.other_hidden
-                published_raised = set(cells) - raised.bucket - raised.hidden
-                published_base = set(cells) - base.bucket - base.hidden
-                assert published_raised <= published_base
+                assert a.bucket <= b.bucket
+                assert a.hidden <= b.hidden | b.bucket
+                if a.other_hidden:
+                    assert b.other_hidden
+                assert set(cells) - b.bucket - b.hidden <= set(cells) - a.bucket - a.hidden
+
+    def test_reviewer_counterexample_for_two_raised_minimums(self):
+        """A=10, B=15, C=20, D=100: k=16 must not publish C after k=15 hid it."""
+        cells = {}
+        for label, size in (("A", 10), ("B", 15), ("C", 20), ("D", 100)):
+            cells[label] = _Agg()
+            for _ in range(size):
+                cells[label].add_question()
+        p15 = research._chained_plan(cells, "questions", 15)
+        p16 = research._chained_plan(cells, "questions", 16)
+        assert "C" in p15.hidden
+        assert p16.whole or "C" in p16.hidden | p16.bucket
+
+    def test_other_is_never_the_only_hidden_cell(self):
+        """A one-student group over many records has enough student results but must still be complemented."""
+        cells = {"tiny": _Agg(), "big": _Agg()}
+        for _ in range(10):
+            cells["tiny"].add_record(1, 0.3, 1)
+        for _ in range(3):
+            cells["big"].add_record(2, 0.8, 40)
+        t, stats = _protect("t", "", "students", cells, 10)
+        hidden = [r for r in t.rows if r.suppressed]
+        assert stats.whole_table_suppressed or len(hidden) >= 2
 
     def test_differencing_counts_from_the_published_csv(self, world):
         session, alice, _ = world

@@ -325,9 +325,10 @@ class _Plan:
 def _plan(cells: dict[str, _Agg], unit: str, k: int, seed: _Plan) -> _Plan:
     """Decide what to bucket and hide at minimum group size *k*.
 
-    *seed* is the plan at the default minimum. Starting from it keeps plans
-    nested: whatever is hidden at k=10 stays hidden at any larger k, so
-    exports at different minimums cannot be differenced against each other.
+    *seed* is the plan at ``k - 1`` (``_protect`` chains from 10 up). Starting
+    from it keeps plans nested: whatever is hidden at one minimum stays hidden
+    at every larger one, so exports at different minimums cannot be
+    differenced against each other.
 
     Complementary suppression uses a slack rule. An attacker sees the total
     minus the published cells (the hidden union) and knows every named hidden
@@ -335,7 +336,7 @@ def _plan(cells: dict[str, _Agg], unit: str, k: int, seed: _Plan) -> _Plan:
     the hidden "Other" is bounded above by ``union - m * threshold`` for m
     named hidden cells. Cells are added, smallest first, until that bound is
     itself at least the threshold, which leaves every small value possible.
-    If no choice of cells achieves it, the whole table is suppressed.
+    At least one named cell is always hidden with "Other". If no choice of cells achieves it, the whole table is suppressed.
     """
     total = _union(cells, cells)
     if seed.whole or not cells or _small(total, unit, k):
@@ -351,6 +352,10 @@ def _plan(cells: dict[str, _Agg], unit: str, k: int, seed: _Plan) -> _Plan:
     key = next(iter(limits))
 
     def slack_ok() -> bool:
+        # At least one complement, always: a hidden "Other" alone would be
+        # recovered exactly by subtracting the published cells from the total.
+        if not hidden:
+            return False
         union = _union(cells, bucket | hidden).additive(unit)
         return all(union[name] - len(hidden) * limit >= limit for name, limit in limits.items())
 
@@ -365,6 +370,20 @@ def _plan(cells: dict[str, _Agg], unit: str, k: int, seed: _Plan) -> _Plan:
     return _Plan(bucket=bucket, hidden=frozenset(hidden), other_hidden=True)
 
 
+def _chained_plan(cells: dict[str, _Agg], unit: str, k: int) -> _Plan:
+    """The plan at *k*, chained through every minimum from the default up.
+
+    The plans for any two minimums are then nested, so exports at different
+    minimums cannot be differenced against each other.
+    """
+    plan = _Plan()
+    for step in range(DEFAULT_MIN_GROUP_SIZE, k + 1):
+        plan = _plan(cells, unit, step, plan)
+        if plan.whole:
+            break
+    return plan
+
+
 def _protect(
     name: str,
     description: str,
@@ -376,8 +395,7 @@ def _protect(
 ) -> tuple[ResearchTable, TableSuppression]:
     """Bucket, suppress and complement one one-way table."""
     cells = {label: agg for label, agg in cells.items() if agg.count > 0}
-    base = _plan(cells, unit, DEFAULT_MIN_GROUP_SIZE, _Plan())
-    plan = _plan(cells, unit, k, base) if k != DEFAULT_MIN_GROUP_SIZE else base
+    plan = _chained_plan(cells, unit, k)
 
     def hidden_row(label):
         return ResearchRow(group=label, n=None, percent=None, mean_score=None, suppressed=True)
