@@ -8,6 +8,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -648,7 +649,11 @@ class OAuthIdentity(Base):
     """
 
     __tablename__ = "oauth_identities"
-    __table_args__ = (UniqueConstraint("provider", "subject", name="uq_oauth_identity"),)
+    __table_args__ = (
+        UniqueConstraint("provider", "subject", name="uq_oauth_identity"),
+        UniqueConstraint("user_id", "provider", name="uq_oauth_identity_user_provider"),
+        Index("idx_oauth_identities_user", "user_id"),
+    )
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     provider = Column(String, nullable=False)

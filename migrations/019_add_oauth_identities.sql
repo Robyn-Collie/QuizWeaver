@@ -5,7 +5,8 @@
 -- provider's stable, never-reassigned user id (the ID token's "sub" claim).
 -- Sign-in looks identities up by that pair only, never by email, so a
 -- changed or reused email address cannot move an identity to another
--- teacher. "email" is a copy kept for the settings page.
+-- teacher. "email" is a copy kept for the settings page. A teacher links at
+-- most one account per provider.
 --
 -- Migration 018 is reserved for a parallel feature branch.
 
@@ -17,7 +18,8 @@ CREATE TABLE IF NOT EXISTS oauth_identities (
     email TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     last_login_at TIMESTAMP,
-    UNIQUE (provider, subject)
+    UNIQUE (provider, subject),
+    UNIQUE (user_id, provider)
 );
 
 CREATE INDEX IF NOT EXISTS idx_oauth_identities_user ON oauth_identities(user_id);

@@ -81,8 +81,11 @@ def _start_session(user, auth_method="password"):
 # Every route 404s unless auth.oauth.enabled is true and the provider has
 # credentials. OAuth only decides which teacher_id goes in the session.
 
-_OAUTH_LINK_KEY = "oauth_link_user_id"
-_OAUTH_NEXT_KEY = "oauth_next"
+# Pending flows, keyed by their OAuth state value. Binding the link intent and
+# the next URL to the state means a forged or stray callback (which carries a
+# state this browser never started) cannot cancel or change a real flow.
+_OAUTH_FLOWS_KEY = "oauth_flows"
+_MAX_PENDING_FLOWS = 5
 
 
 def _oauth_provider_or_404(provider):
@@ -103,8 +106,23 @@ def _oauth_redirect_uri(provider):
     return url_for("auth.oauth_callback", provider=provider, _external=True)
 
 
-def _oauth_failure(message, status=400):
+def _oauth_failure(message, status=400, linking=False):
+    if linking:
+        flash(message, "error")
+        return redirect(url_for("auth.oauth_settings"), code=303)
     return render_template("login.html", error=message), status
+
+
+def _begin_oauth_flow(client, provider, link_user_id=None, next_url=None):
+    """Redirect to the provider, remembering this flow's purpose under its state value."""
+    redirect_uri = _oauth_redirect_uri(provider)
+    rv = client.create_authorization_url(redirect_uri)  # adds PKCE verifier, state and nonce
+    state = rv["state"]
+    client.save_authorize_data(redirect_uri=redirect_uri, **rv)
+    flows = dict(flask_session.get(_OAUTH_FLOWS_KEY) or {})
+    flows[state] = {"provider": provider, "link_user_id": link_user_id, "next": next_url}
+    flask_session[_OAUTH_FLOWS_KEY] = dict(list(flows.items())[-_MAX_PENDING_FLOWS:])
+    return redirect(rv["url"])
 
 
 @auth_bp.route("/login/oauth/<provider>")
@@ -114,13 +132,8 @@ def oauth_login(provider):
     if get_user_count(_get_session()) == 0:
         # The first (admin) account is always created locally.
         return redirect(url_for("auth.setup"), code=303)
-    flask_session.pop(_OAUTH_LINK_KEY, None)
     next_url = request.args.get("next", "")
-    if _is_safe_url(next_url):
-        flask_session[_OAUTH_NEXT_KEY] = next_url
-    else:
-        flask_session.pop(_OAUTH_NEXT_KEY, None)
-    return client.authorize_redirect(_oauth_redirect_uri(provider))
+    return _begin_oauth_flow(client, provider, next_url=next_url if _is_safe_url(next_url) else None)
 
 
 @auth_bp.route("/settings/oauth/<provider>/link", methods=["POST"])
@@ -132,9 +145,7 @@ def oauth_link(provider):
     if not user_id:
         flash("Linking is only available for teacher accounts.", "error")
         return redirect(url_for("auth.oauth_settings"), code=303)
-    flask_session[_OAUTH_LINK_KEY] = user_id
-    flask_session.pop(_OAUTH_NEXT_KEY, None)
-    return client.authorize_redirect(_oauth_redirect_uri(provider))
+    return _begin_oauth_flow(client, provider, link_user_id=user_id)
 
 
 @auth_bp.route("/login/oauth/<provider>/callback")
@@ -144,13 +155,22 @@ def oauth_callback(provider):
     from src.web.oauth import get_settings
 
     provider_settings, client = _oauth_provider_or_404(provider)
-    link_user_id = flask_session.pop(_OAUTH_LINK_KEY, None)
-    next_url = flask_session.pop(_OAUTH_NEXT_KEY, None)
-    if link_user_id is not None and (
-        not flask_session.get("logged_in") or flask_session.get("user_id") != link_user_id
-    ):
+    flows = dict(flask_session.get(_OAUTH_FLOWS_KEY) or {})
+    flow = flows.pop(request.args.get("state", ""), None)
+    if flow is None or flow.get("provider") != provider:
+        # Unknown state: forged, replayed, from another browser or another provider.
+        # Leave any real pending flow untouched.
+        logger.warning("OAuth callback for %s with an unknown state", provider)
+        return _oauth_failure("Sign-in failed. Please try again.")
+    flask_session[_OAUTH_FLOWS_KEY] = flows
+    link_user_id = flow.get("link_user_id")
+    next_url = flow.get("next")
+    linking = link_user_id is not None
+    if linking and (not flask_session.get("logged_in") or flask_session.get("user_id") != link_user_id):
         logger.warning("OAuth link callback without the linking teacher's session")
         return _oauth_failure("Sign-in failed. Please try again.")
+    if not linking and get_user_count(_get_session()) == 0:
+        return redirect(url_for("auth.setup"), code=303)
 
     try:
         issuer = client.load_server_metadata().get("issuer")
@@ -160,7 +180,7 @@ def oauth_callback(provider):
             raise ValueError("the token response had no ID token")
     except Exception as exc:  # state mismatch, provider error, bad ID token, network
         logger.warning("OAuth sign-in with %s failed: %s", provider, exc)
-        return _oauth_failure("Sign-in failed. Please try again.")
+        return _oauth_failure("Sign-in failed. Please try again.", linking=linking)
 
     settings = get_settings()
     try:
@@ -168,12 +188,9 @@ def oauth_callback(provider):
         user, created = resolve_teacher(_get_session(), identity, settings, link_user_id=link_user_id)
     except OAuthLoginError as exc:
         logger.info("OAuth sign-in with %s refused: %s", provider, exc.reason)
-        if link_user_id is not None:
-            flash(exc.user_message, "error")
-            return redirect(url_for("auth.oauth_settings"), code=303)
-        return _oauth_failure(exc.user_message, 403)
+        return _oauth_failure(exc.user_message, 403, linking=linking)
 
-    if link_user_id is not None:
+    if linking:
         flash(f"{provider_settings.label} account linked.", "success")
         return redirect(url_for("auth.oauth_settings"), code=303)
 

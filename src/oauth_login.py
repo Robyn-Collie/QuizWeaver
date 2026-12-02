@@ -39,6 +39,8 @@ MICROSOFT_METADATA_URL = "https://login.microsoftonline.com/{tenant}/v2.0/.well-
 MICROSOFT_ISSUER = "https://login.microsoftonline.com/{tid}/v2.0"
 # Microsoft tenant aliases whose metadata issuer is a template ("{tenantid}").
 MICROSOFT_MULTI_TENANT = ("common", "organizations", "consumers")
+# The fixed tenant id of personal Microsoft accounts.
+MICROSOFT_CONSUMER_TENANT = "9188040d-6c67-4c5b-b112-36a304b66dad"
 
 SCOPES = "openid email profile"
 
@@ -152,17 +154,30 @@ def claims_options(provider: ProviderSettings, metadata_issuer: str | None) -> d
     }
     if provider.name == "google":
         options["iss"] = {"essential": True, "values": list(GOOGLE_ISSUERS)}
-    elif metadata_issuer and "{tenantid}" not in metadata_issuer:
+    elif provider.tenant in MICROSOFT_MULTI_TENANT:
+        # Multi-tenant Microsoft: the issuer must name the token's own tenant,
+        # and that tenant must be of the kind the alias allows.
+        options["iss"] = {"essential": True, "validate": _microsoft_issuer_validator(provider.tenant)}
+    elif metadata_issuer and "{" not in metadata_issuer:
         options["iss"] = {"essential": True, "values": [metadata_issuer]}
     else:
-        # Multi-tenant Microsoft: the issuer must name the token's own tenant.
-        options["iss"] = {"essential": True, "validate": _microsoft_issuer_matches_tenant}
+        # A single tenant whose metadata gave no usable issuer: fail closed.
+        options["iss"] = {"essential": True, "validate": lambda claims, value: False}
     return options
 
 
-def _microsoft_issuer_matches_tenant(claims, value) -> bool:
-    tid = claims.get("tid")
-    return bool(tid) and value == MICROSOFT_ISSUER.format(tid=tid)
+def _microsoft_issuer_validator(tenant: str):
+    def validate(claims, value) -> bool:
+        tid = claims.get("tid")
+        if not tid or value != MICROSOFT_ISSUER.format(tid=tid):
+            return False
+        if tenant == "organizations":
+            return tid != MICROSOFT_CONSUMER_TENANT
+        if tenant == "consumers":
+            return tid == MICROSOFT_CONSUMER_TENANT
+        return True  # "common"
+
+    return validate
 
 
 @dataclass
@@ -208,11 +223,14 @@ def _email_is_verified(provider_name: str, claims) -> bool:
     Google sends ``email_verified``. Microsoft Entra does not verify the
     ``email`` claim of work accounts; it can send the ``xms_edov`` optional
     claim (email domain owner verified), which the app registration must
-    request. Without one of these, sign-in is refused.
+    request. Without one of these, sign-in is refused, and an explicit
+    ``xms_edov: false`` always refuses.
     """
-    if _is_true(claims.get("email_verified")):
-        return True
-    return provider_name == "microsoft" and _is_true(claims.get("xms_edov"))
+    if provider_name == "microsoft":
+        if "xms_edov" in claims:
+            return _is_true(claims.get("xms_edov"))
+        return _is_true(claims.get("email_verified"))
+    return _is_true(claims.get("email_verified"))
 
 
 def resolve_teacher(session, identity: VerifiedIdentity, settings: OAuthSettings, link_user_id: int | None = None):
@@ -265,7 +283,8 @@ def resolve_teacher(session, identity: VerifiedIdentity, settings: OAuthSettings
 
     username_owner = _user_by_username(session, identity.email)
 
-    if settings.link_by_email and username_owner is not None:
+    # link_by_email never links an admin account: admins link while signed in.
+    if settings.link_by_email and username_owner is not None and (username_owner.role or "teacher") != "admin":
         if session.query(OAuthIdentity).filter_by(user_id=username_owner.id, provider=identity.provider).first():
             raise OAuthLoginError(
                 "provider already linked",

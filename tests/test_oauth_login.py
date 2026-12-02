@@ -685,3 +685,110 @@ class TestMigration:
         conn.close()
         assert {"user_id", "provider", "subject", "email"} <= set(cols)
         assert not check_if_migration_needed(db)
+
+
+# ---------------------------------------------------------------------------
+# Fixes from the cross-vendor review
+# ---------------------------------------------------------------------------
+
+
+def _start_link(client):
+    resp = client.post("/settings/oauth/google/link")
+    assert resp.status_code == 302
+    return {k: v[0] for k, v in parse_qs(urlparse(resp.headers["Location"]).query).items()}
+
+
+class TestReviewFixes:
+    def test_forged_callback_does_not_cancel_a_pending_link(self, make_app):
+        app = make_app(ENABLED)
+        uid = _seed_user(app, "pat", password="pat-password-1", role="teacher")
+        idp = FakeIdP(app)
+        client = app.test_client()
+        client.post("/login", data={"username": "pat", "password": "pat-password-1"})
+        params = _start_link(client)
+        # A cross-site request hits the callback with a state this browser never issued.
+        assert _finish(client, "forged-state").status_code == 400
+        idp.next_token = _id_token(params["nonce"])
+        resp = _finish(client, params["state"])
+        assert resp.status_code == 303 and resp.headers["Location"].endswith("/settings/oauth")
+        assert _signed_in_user(client) == uid
+        session = get_session(app.config["DB_ENGINE"])
+        assert session.query(OAuthIdentity).one().user_id == uid
+        session.close()
+
+    def test_state_is_bound_to_its_provider(self, make_app):
+        app = make_app({"enabled": True, "providers": {"google": {}, "microsoft": {}}})
+        FakeIdP(app)
+        FakeIdP(app, provider="microsoft", issuer="https://login.microsoftonline.com/{tenantid}/v2.0")
+        client = app.test_client()
+        params = _start(client)  # a Google flow
+        assert _finish(client, params["state"], provider="microsoft").status_code == 400
+
+    def test_link_token_error_returns_to_settings(self, make_app):
+        app = make_app(ENABLED)
+        _seed_user(app, "pat", password="pat-password-1", role="teacher")
+        idp = FakeIdP(app)
+        client = app.test_client()
+        client.post("/login", data={"username": "pat", "password": "pat-password-1"})
+        params = _start_link(client)
+        idp.next_token = _id_token("wrong-nonce")
+        resp = _finish(client, params["state"])
+        assert resp.status_code == 303 and resp.headers["Location"].endswith("/settings/oauth")
+
+    def test_link_by_email_never_links_an_admin(self, make_app):
+        app = make_app({**ENABLED, "link_by_email": True})
+        _seed_user(app, "pat.teacher@school.example", role="admin")
+        idp = FakeIdP(app)
+        client = app.test_client()
+        params = _start(client)
+        idp.next_token = _id_token(params["nonce"])
+        assert _finish(client, params["state"]).status_code == 403
+        assert _signed_in_user(client) is None
+
+    def test_links_to_a_disabled_provider_are_listed(self, make_app):
+        app = make_app(ENABLED)  # google only
+        uid = _seed_user(app, "pat", password="pat-password-1", role="teacher")
+        _link_identity(app, uid, subject="ms-sub", provider="microsoft")
+        client = app.test_client()
+        client.post("/login", data={"username": "pat", "password": "pat-password-1"})
+        page = client.get("/settings/oauth").get_data(as_text=True)
+        assert "Microsoft (not enabled)" in page and "/settings/oauth/microsoft/unlink" in page
+        assert "None" not in page
+
+    def test_one_identity_per_provider_per_teacher(self, make_app):
+        from sqlalchemy.exc import IntegrityError
+
+        app = make_app(ENABLED)
+        uid = _seed_user(app, "pat", role="teacher")
+        _link_identity(app, uid, subject="first")
+        with pytest.raises(IntegrityError):
+            _link_identity(app, uid, subject="second")
+
+    def test_microsoft_explicit_xms_edov_false_wins(self):
+        ms = ProviderSettings("microsoft", "c", "s", "u", "organizations")
+        claims = {"sub": "s1", "email": "a@b.example", "email_verified": True, "xms_edov": False}
+        with pytest.raises(OAuthLoginError):
+            identity_from_claims(ms, claims, OAuthSettings(enabled=True))
+
+    @pytest.mark.parametrize(
+        "tenant,tid,ok",
+        [
+            ("organizations", "11111111-2222-3333-4444-555555555555", True),
+            ("organizations", "9188040d-6c67-4c5b-b112-36a304b66dad", False),
+            ("consumers", "9188040d-6c67-4c5b-b112-36a304b66dad", True),
+            ("consumers", "11111111-2222-3333-4444-555555555555", False),
+            ("common", "11111111-2222-3333-4444-555555555555", True),
+        ],
+    )
+    def test_microsoft_tenant_kinds(self, tenant, tid, ok):
+        ms = ProviderSettings("microsoft", "c", "s", "u", tenant)
+        validate = claims_options(ms, "https://login.microsoftonline.com/{tenantid}/v2.0")["iss"]["validate"]
+        iss = f"https://login.microsoftonline.com/{tid}/v2.0"
+        assert validate({"tid": tid, "iss": iss}, iss) is ok
+
+    @pytest.mark.parametrize("issuer", [None, "", "https://login.microsoftonline.com/{tenantid}/v2.0"])
+    def test_single_tenant_without_usable_issuer_fails_closed(self, issuer):
+        ms = ProviderSettings("microsoft", "c", "s", "u", "tenant-guid")
+        validate = claims_options(ms, issuer)["iss"]["validate"]
+        iss = "https://login.microsoftonline.com/tenant-guid/v2.0"
+        assert validate({"tid": "tenant-guid", "iss": iss}, iss) is False

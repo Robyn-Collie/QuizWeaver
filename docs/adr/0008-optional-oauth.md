@@ -33,19 +33,28 @@ context depends on how the teacher authenticated. Sign-in must fit that.
    (pinned exactly, `authlib==1.9.10`) checks the ID token's signature against the provider's
    published key set. QuizWeaver passes explicit claim rules so the token must also have this
    client in `aud`, an accepted `iss`, and an unexpired `exp`; `iat` and `sub` are required. For
-   Microsoft's multi-tenant endpoints (`organizations`, `common`) the issuer must name the token's
-   own tenant (`https://login.microsoftonline.com/{tid}/v2.0`); a fixed tenant id pins the issuer.
+   Microsoft's multi-tenant aliases the issuer must name the token's own tenant
+   (`https://login.microsoftonline.com/{tid}/v2.0`), and that tenant must be of the allowed kind
+   (`organizations` refuses the personal-account tenant, `consumers` accepts only it). A fixed
+   tenant id pins the issuer to the one in its metadata; if that metadata has no usable issuer,
+   every token is refused.
+   Each pending flow's purpose (sign in or link, and the page to return to) is stored in the
+   session under its `state` value, so a forged callback carrying an unknown state cannot cancel
+   or redirect a real flow, and a state only completes the provider that issued it.
 4. **A verified email is required on every sign-in.** Google's `email_verified` must be true.
-   For Microsoft, `email_verified` or the `xms_edov` optional claim (email domain owner verified)
-   must be true; the app registration has to request `xms_edov`, or Microsoft sign-ins are
+   For Microsoft, the `xms_edov` optional claim (email domain owner verified) must be true; an
+   explicit `xms_edov: false` always refuses, and only without that claim is `email_verified`
+   considered. The app registration has to request `xms_edov`, or work-account sign-ins are
    refused. An optional `allowed_domains` list restricts which email domains may sign in.
 5. **Identities are keyed by `(provider, sub)`, never by email.** Migration 019 adds
-   `oauth_identities (user_id, provider, subject, email, ...)` with `UNIQUE (provider, subject)`.
+   `oauth_identities (user_id, provider, subject, email, ...)` with `UNIQUE (provider, subject)`
+   and `UNIQUE (user_id, provider)` (one account per provider per teacher).
    An identity reaches a teacher in one of three ways:
    - **Linking while signed in** (Settings > Linked sign-in accounts). The teacher proves both
      identities in one browser session; the callback refuses the link if the session changed.
    - **`link_by_email: true`** (off by default): a verified email equal to an existing username
      links that account on first sign-in. Meant for schools whose usernames are school emails.
+     It never links an admin account; admins link while signed in.
    - **`allow_signup: true`** (off by default): a first sign-in creates a `teacher` (never an
      admin) whose username is the email. It refuses when that username already exists, so signup
      can never take over an account.
