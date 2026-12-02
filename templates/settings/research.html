@@ -19,7 +19,7 @@
 <form method="GET" action="/settings/research" class="form">
     <div class="form-group">
         <label for="min_group_size">Minimum group size <span class="help-tip" data-tip="Groups smaller than this are hidden. It starts at {{ default_min }} and can only be raised.">?</span></label>
-        <input type="number" id="min_group_size" name="min_group_size" min="{{ default_min }}" max="1000" value="{{ min_group_size }}"/>
+        <input type="number" id="min_group_size" name="min_group_size" min="{{ default_min }}" max="1000" value="{{ export.manifest.min_group_size if export else (min_group_size or default_min) }}"/>
     </div>
     <div class="form-actions">
         <button type="submit" class="btn btn-secondary">Update Preview</button>

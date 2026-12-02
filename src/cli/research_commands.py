@@ -22,8 +22,8 @@ def register_research_commands(subparsers):
     p.add_argument(
         "--min-group-size",
         type=int,
-        default=research_services.DEFAULT_MIN_GROUP_SIZE,
-        help="Smallest group that may be published (default 10; can only be raised).",
+        default=None,
+        help="Smallest group that may be published (default 10, or the install floor; can only be raised).",
     )
     p.add_argument("--format", choices=["csv", "json"], default="csv", help="Data file format inside the zip.")
     p.add_argument("--output", type=str, help="Where to write the zip (default: ./<generated name>.zip).")
@@ -53,7 +53,8 @@ def handle_research_export(config, args):
             path = os.path.join(path, result.filename)
         with open(path, "wb") as f:
             f.write(result.content)
-        print(f"[OK] Research export written to {path} (minimum group size {args.min_group_size}).")
+        k = args.min_group_size or research_services.min_group_size_floor(config)
+        print(f"[OK] Research export written to {path} (minimum group size {k}).")
         print("     It holds aggregates only; manifest.json lists the rules and what was suppressed.")
     finally:
         session.close()

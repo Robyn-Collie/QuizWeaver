@@ -166,7 +166,7 @@ def research_export_page():
     from src.services import ServiceError
     from src.services import research as research_services
 
-    min_group_size = request.args.get("min_group_size", default=research_services.DEFAULT_MIN_GROUP_SIZE, type=int)
+    min_group_size = request.args.get("min_group_size", type=int)
     export = None
     error = None
     try:
@@ -180,7 +180,7 @@ def research_export_page():
         export=export,
         error=error,
         min_group_size=min_group_size,
-        default_min=research_services.DEFAULT_MIN_GROUP_SIZE,
+        default_min=research_services.min_group_size_floor(current_app.config["APP_CONFIG"]),
     )
 
 
@@ -196,7 +196,7 @@ def research_export_download():
     from src.services import research as research_services
 
     fmt = request.args.get("format", "csv")
-    min_group_size = request.args.get("min_group_size", default=research_services.DEFAULT_MIN_GROUP_SIZE, type=int)
+    min_group_size = request.args.get("min_group_size", type=int)
     try:
         result = research_services.export_research(
             service_context(),

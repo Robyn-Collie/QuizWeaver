@@ -1060,13 +1060,20 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "integer",
-              "minimum": 10,
-              "maximum": 1000,
-              "description": "Smallest group that may be published (default 10; can only be raised)",
-              "default": 10
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 10,
+                  "maximum": 1000
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Smallest group that may be published (default 10, or the install's higher floor; can only be raised)",
+              "default": null
             },
-            "description": "Smallest group that may be published (default 10; can only be raised)"
+            "description": "Smallest group that may be published (default 10, or the install's higher floor; can only be raised)"
           }
         ],
         "responses": {
@@ -1119,13 +1126,20 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "integer",
-              "minimum": 10,
-              "maximum": 1000,
-              "description": "Smallest group that may be published (default 10; can only be raised)",
-              "default": 10
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 10,
+                  "maximum": 1000
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Smallest group that may be published (default 10, or the install's higher floor; can only be raised)",
+              "default": null
             },
-            "description": "Smallest group that may be published (default 10; can only be raised)"
+            "description": "Smallest group that may be published (default 10, or the install's higher floor; can only be raised)"
           },
           {
             "name": "format",

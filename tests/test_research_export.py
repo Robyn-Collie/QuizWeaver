@@ -127,16 +127,25 @@ class TestSmallGroups:
     def test_small_category_is_bucketed_and_suppressed_with_a_complement(self, world):
         session, alice, _ = world
         c = make_class(session, alice.id)
-        add_questions(session, c, 12, qtype="mc")
+        add_questions(session, c, 25, qtype="mc")
         add_questions(session, c, 3, qtype="tf")
         export = research.research_summary(ctx(session, alice.id), ResearchExportRequest())
         by_type = rows(export, "questions_by_type")
         assert "tf" not in by_type  # the small category never appears by name
         assert by_type[OTHER_LABEL].suppressed
-        assert by_type["mc"].suppressed  # complement: else Other = 15 - 12
-        assert by_type[TOTAL_LABEL].n == 15
+        assert by_type["mc"].suppressed  # complement: else Other = 28 - 25
+        assert by_type[TOTAL_LABEL].n == 28
         stats = next(s for s in export.manifest.suppression if s.table == "questions_by_type")
         assert (stats.bucketed_categories, stats.primary_suppressed, stats.complementary_suppressed) == (1, 1, 1)
+
+    def test_tight_complement_suppresses_the_whole_table(self, world):
+        """12 + 3: hiding both leaves 15, and knowing mc >= 10 pins Other to 1-5. Hide it all."""
+        session, alice, _ = world
+        c = make_class(session, alice.id)
+        add_questions(session, c, 12, qtype="mc")
+        add_questions(session, c, 3, qtype="tf")
+        export = research.research_summary(ctx(session, alice.id), ResearchExportRequest())
+        assert [(r.group, r.suppressed) for r in table(export, "questions_by_type").rows] == [(TOTAL_LABEL, True)]
 
     def test_large_groups_are_published(self, world):
         session, alice, _ = world
@@ -209,6 +218,44 @@ class TestSmallGroups:
         export = research.research_summary(ctx(session, alice.id), ResearchExportRequest())
         assert export.manifest.excluded_records["performance_records_without_sample_size"] == 1
 
+    def test_period_hidden_when_no_performance_is_published(self, world):
+        session, alice, _ = world
+        c = make_class(session, alice.id)
+        add_record(session, c, 0.5, 4, standard="SYN.1", when=date(2026, 3, 2))
+        add_record(session, c, 0.6, 4, standard="SYN.1", when=date(2026, 3, 9))
+        export = research.research_summary(ctx(session, alice.id), ResearchExportRequest())
+        assert export.manifest.period_first_week is None and export.manifest.period_last_week is None
+
+    def test_shared_cohort_across_sections_is_not_double_counted(self, world):
+        """The same 6 students in two sections (two subjects) must not pass as 12."""
+        session, alice, _ = world
+        science = make_class(session, alice.id, "Synthetic science")
+        maths = make_class(session, alice.id, "Synthetic maths")
+        for c in (science, maths):
+            add_record(session, c, 0.7, 6, standard="SYN.1")
+            add_record(session, c, 0.8, 6, standard="SYN.1")
+        export = research.research_summary(ctx(session, alice.id), ResearchExportRequest())
+        assert table(export, "performance_by_standard").rows[-1].suppressed
+
+    def test_unsafe_catalog_codes_are_never_labels(self, world):
+        session, alice, _ = world
+        codes = ("=HYPERLINK(1)", "Total", "Other stuff", "Section 2", "x" * 60, "Avery Quill, class notes!")
+        for code in codes:
+            session.add(Standard(standard_id=code[:50], code=code, description="Synthetic", subject="Science"))
+        session.commit()
+        c = make_class(session, alice.id)
+        for code in codes:
+            add_questions(session, c, 10, standard=code)
+        export = research.research_summary(ctx(session, alice.id), ResearchExportRequest())
+        assert [r.group for r in table(export, "questions_by_standard").rows] == [UNKNOWN_STANDARD, TOTAL_LABEL]
+
+    def test_out_of_range_score_is_excluded_not_an_error(self, world):
+        session, alice, _ = world
+        c = make_class(session, alice.id)
+        add_record(session, c, 1.7, 20)
+        export = research.research_summary(ctx(session, alice.id), ResearchExportRequest())
+        assert export.manifest.excluded_records["performance_records_with_invalid_score"] == 1
+
 
 # ---------------------------------------------------------------------------
 # Complementary suppression: no differencing attack
@@ -232,38 +279,55 @@ def _random_cells(rng, unit):
 class TestComplementarySuppression:
     @pytest.mark.parametrize("unit", ["questions", "students"])
     @pytest.mark.parametrize("k", [10, 13, 25])
-    def test_hidden_cells_together_always_meet_the_minimum(self, unit, k):
-        """Total minus the published cells must never isolate a small group."""
+    def test_differencing_never_narrows_a_small_group(self, unit, k):
+        """Total minus published cells, less k for each other hidden cell, still leaves >= k.
+
+        An attacker knows every named hidden cell was at least the minimum
+        (else it would have been bucketed), so "Other" is at most
+        hidden_union - m * k. That bound must not rule out any small value.
+        """
         rng = random.Random(f"{unit}-{k}")
-        for _ in range(300):
+        limits = research._additive_thresholds(unit, k)
+        for _ in range(400):
             cells = _random_cells(rng, unit)
-            originals = {label: agg for label, agg in cells.items()}
             t, stats = _protect("t", "", unit, dict(cells), k)
             if stats.whole_table_suppressed:
                 assert [r.group for r in t.rows] == [TOTAL_LABEL]
                 continue
-            published = {r.group for r in t.rows if not r.suppressed and r.group != TOTAL_LABEL}
-            small_labels = {label for label, agg in originals.items() if research._small(agg, unit, k)}
-            # a published "Other" publishes the union of the small categories merged into it
-            groups = {label: [label] for label in published if label != OTHER_LABEL}
-            if OTHER_LABEL in published:
-                groups[OTHER_LABEL] = sorted(small_labels)
-            members = {m for group in groups.values() for m in group}
-            hidden = _Agg()
-            for label, agg in originals.items():
-                if label not in members:
-                    hidden.merge(agg)
-            # every published cell meets the minimum on its own
-            for group in groups.values():
-                union = _Agg()
-                for m in group:
-                    union.merge(originals[m])
-                assert not research._small(union, unit, k)
-            if hidden.count == 0:
+            plan = research._plan(cells, unit, k, research._plan(cells, unit, 10, research._Plan()))
+            published = [label for label in cells if label not in plan.bucket and label not in plan.hidden]
+            for label in published:  # every published cell meets the minimum on its own
+                assert not research._small(cells[label], unit, k)
+            if not plan.other_hidden:
+                assert not plan.hidden
+                if plan.bucket:
+                    assert not research._small(research._union(cells, plan.bucket), unit, k)
                 continue
-            # what an attacker can compute by differencing is exactly the hidden union
-            assert not research._small(hidden, unit, k)
-            assert sum(1 for r in t.rows if r.suppressed) != 1
+            union = research._union(cells, plan.bucket | plan.hidden).additive(unit)
+            for key, limit in limits.items():
+                assert union[key] - len(plan.hidden) * limit >= limit
+            assert sum(1 for r in t.rows if r.suppressed) == 1 + len(plan.hidden)
+
+    @pytest.mark.parametrize("unit", ["questions", "students"])
+    def test_raising_the_minimum_never_publishes_what_was_hidden(self, unit):
+        """Exports at k=10 and a larger k cannot be differenced against each other."""
+        rng = random.Random(f"nested-{unit}")
+        for _ in range(400):
+            cells = _random_cells(rng, unit)
+            base = research._plan(cells, unit, 10, research._Plan())
+            for k in (11, 13, 20, 40):
+                raised = research._plan(cells, unit, k, base)
+                if base.whole:
+                    assert raised.whole
+                if raised.whole:
+                    continue
+                assert base.bucket <= raised.bucket
+                assert base.hidden <= raised.hidden | raised.bucket
+                if base.other_hidden:
+                    assert raised.other_hidden
+                published_raised = set(cells) - raised.bucket - raised.hidden
+                published_base = set(cells) - base.bucket - base.hidden
+                assert published_raised <= published_base
 
     def test_differencing_counts_from_the_published_csv(self, world):
         session, alice, _ = world
@@ -422,6 +486,9 @@ class TestMinimumFloor:
         with pytest.raises(ServiceError):
             research.research_summary(raised, ResearchExportRequest(min_group_size=12))
         assert research.research_summary(raised, ResearchExportRequest(min_group_size=15)).manifest.min_group_size == 15
+        assert research.research_summary(raised, ResearchExportRequest()).manifest.min_group_size == 15
+        huge = ctx(session, alice.id, config={"research": {"min_group_size": 5000}})
+        assert research.research_summary(huge, ResearchExportRequest()).manifest.min_group_size == 1000
         lowered = ctx(session, alice.id, config={"research": {"min_group_size": 3}})
         with pytest.raises(ServiceError):
             research.research_summary(lowered, ResearchExportRequest(min_group_size=5))
