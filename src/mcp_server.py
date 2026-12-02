@@ -71,6 +71,12 @@ EXCLUDED_SERVICES: dict[str, str] = {
     "tokens.revoke_token": "Credential management stays in Settings > API tokens and the api-token command.",
 }
 
+# Exposed writes that change existing content in place, not just add to it. Marked
+# destructiveHint so clients that ask before destructive tools ask here too.
+OVERWRITES: dict[str, str] = {
+    "quizzes.regenerate_question": "This replaces the question in place; its current text is not kept.",
+}
+
 SERVER_INSTRUCTIONS = (
     "QuizWeaver is a language-model-assisted teaching assistant. Tools marked read-only can be called "
     "freely. Tools that create or change something (create_class, generate_quiz, regenerate_question) "
@@ -112,6 +118,10 @@ class McpTool:
     @property
     def is_write(self) -> bool:
         return self.info.access == WRITES
+
+    @property
+    def overwrites(self) -> str | None:
+        return OVERWRITES.get(self.info.name)
 
 
 def _resolve_service(registry_name: str) -> Callable:
@@ -195,12 +205,14 @@ def description(tool: McpTool) -> str:
     return text
 
 
-def tool_definitions() -> list:
-    """``mcp_types.Tool`` objects for ``tools/list``."""
+def tool_definitions(include_writes: bool = True) -> list:
+    """``mcp_types.Tool`` objects for ``tools/list`` (writes left out for a read-only caller)."""
     import mcp_types as types
 
     defs = []
     for tool in tools():
+        if tool.is_write and not include_writes:
+            continue
         info = tool.info
         defs.append(
             types.Tool(
@@ -212,7 +224,7 @@ def tool_definitions() -> list:
                 annotations=types.ToolAnnotations(
                     title=info.summary.rstrip("."),
                     read_only_hint=not tool.is_write,
-                    destructive_hint=False if tool.is_write else None,
+                    destructive_hint=bool(tool.overwrites) if tool.is_write else None,
                     idempotent_hint=False if tool.is_write else None,
                     open_world_hint=info.task is not None,
                 ),
@@ -290,6 +302,8 @@ def _preview(tool: McpTool, ctx: RequestContext, request) -> WritePreview:
     arguments = to_jsonable(request) if request is not None else {}
     route, paid = _route_note(ctx.config, arguments) if tool.info.task else (None, None)
     message = "Nothing has happened yet. Show this to the teacher, then call again with confirm: true to go ahead."
+    if tool.overwrites:
+        message += " " + tool.overwrites
     if paid:
         message += " This route is a paid model, so the call may cost money."
     return WritePreview(
@@ -310,6 +324,18 @@ class QuizWeaverMcp:
         self.config = config
         self.identity = identity
         self.session_factory = session_factory
+
+    def can_write(self) -> bool:
+        """Whether this caller has the write scope now (decides which tools are listed)."""
+        if self.identity.read_only:
+            return False
+        session = self.session_factory()
+        try:
+            return "write" in self.identity.resolve(session)[1]
+        except ServiceError:
+            return True  # list everything; each call then reports the identity problem
+        finally:
+            session.close()
 
     def call(self, name: str, arguments: dict | None) -> tuple[dict, bool]:
         """Run one tool. Returns ``(payload, is_error)``. Synchronous: run it in a worker thread."""
@@ -332,7 +358,10 @@ class QuizWeaverMcp:
                     raise ServiceError("invalid_request", f"'{name}' takes no arguments.")
                 request = None
             else:
-                request = from_dict(cls, args)
+                try:
+                    request = from_dict(cls, args)
+                except (TypeError, ValueError):
+                    raise ServiceError("invalid_request", f"The arguments for '{name}' are not valid.") from None
             if tool.is_write and not confirm:
                 return {"status": "preview", "preview": to_jsonable(_preview(tool, ctx, request))}, False
             result = tool.service(ctx) if request is None else tool.service(ctx, request)
@@ -355,7 +384,8 @@ def build_server(app: QuizWeaverMcp):
     from mcp.server import Server
 
     async def list_tools(ctx, params):
-        return types.ListToolsResult(tools=tool_definitions())
+        include_writes = await anyio.to_thread.run_sync(app.can_write)
+        return types.ListToolsResult(tools=tool_definitions(include_writes))
 
     async def call_tool(ctx, params):
         payload, is_error = await anyio.to_thread.run_sync(app.call, params.name, params.arguments)
@@ -384,7 +414,7 @@ def identity_from(args_user: str | None, read_only: bool = False, environ=None) 
     token = (environ.get(TOKEN_ENV) or "").strip() or None
     if token and args_user:
         raise ValueError(f"Use either {TOKEN_ENV} or --user, not both.")
-    return Identity(token=token, username=args_user, read_only=read_only)
+    return Identity(token=token, username=(args_user or "").strip() or None, read_only=read_only)
 
 
 def serve_stdio(config: dict, identity: Identity) -> None:

@@ -175,6 +175,20 @@ class TestSchemas:
         monkeypatch.setattr(tool.service, "service_info", info)
         assert "audience" in input_schema(tool)["properties"]
 
+    def test_overwriting_tools_are_marked_destructive(self, world):
+        listed = {t.name: t for t in list_tools(make_server(world))}
+        assert listed["regenerate_question"].annotations.destructive_hint is True
+        assert listed["create_class"].annotations.destructive_hint is False
+        assert set(mcp_server.OVERWRITES) <= set(EXPOSED_SERVICES)
+
+    def test_read_only_callers_are_not_offered_write_tools(self, world):
+        _, _, ids = world
+        writes = {t.name for t in tools() if t.is_write}
+        for server in (make_server(world, username="alice", read_only=True), make_server(world, token=ids["read"])):
+            names = {t.name for t in list_tools(server)}
+            assert names and not names & writes
+        assert writes <= {t.name for t in list_tools(make_server(world, token=ids["write"]))}
+
     def test_output_schemas_are_objects(self):
         for tool in tools():
             assert output_schema(tool)["type"] == "object"
@@ -203,8 +217,11 @@ class TestConfirmation:
         assert count(world, Class) == before
 
     def test_confirm_false_is_a_preview(self, world):
+        before = count(world, Class)
         result = call(make_server(world), "create_class", {"name": "Period 4", "confirm": False})
+        assert not result.is_error
         assert result.structured_content["status"] == "preview"
+        assert count(world, Class) == before
 
     def test_write_with_confirm_runs_and_is_owned_by_the_teacher(self, world):
         result = call(make_server(world), "create_class", {"name": "Period 4", "confirm": True})
@@ -231,6 +248,15 @@ class TestConfirmation:
         assert not result.is_error, result.content[0].text
         assert result.structured_content["result"]["class_id"] == ids["a_class"]
         assert result.structured_content["result"]["status"] in ("needs_review", "generated")
+
+    def test_regenerate_preview_says_it_replaces_the_question(self, world):
+        engine, _, ids = world
+        session = get_session(engine)
+        question_id = session.query(Question).filter_by(quiz_id=ids["a_quiz"]).first().id
+        session.close()
+        preview = call(make_server(world), "regenerate_question", {"question_id": question_id}).structured_content
+        assert preview["status"] == "preview"
+        assert "replaces the question in place" in preview["preview"]["message"]
 
     def test_confirm_must_be_boolean(self, world):
         result = call(make_server(world), "create_class", {"name": "P5", "confirm": "yes"})
@@ -306,7 +332,7 @@ class TestIdentityAndOwnership:
             Identity()
         with pytest.raises(ValueError):
             Identity(token="qw_x", username="alice")
-        assert identity_from("alice", environ={}).username == "alice"
+        assert identity_from(" alice ", environ={}).username == "alice"
         assert identity_from(None, environ={mcp_server.TOKEN_ENV: " qw_abc "}).token == "qw_abc"
         with pytest.raises(ValueError):
             identity_from("alice", environ={mcp_server.TOKEN_ENV: "qw_abc"})
@@ -395,25 +421,67 @@ class TestPolicy:
         )
         assert fake_litellm.calls, "the cloud route should have been called through LiteLLM"
         sent = json.dumps([c.get("messages") for c in fake_litellm.calls])
+        assert "osmosis" in sent  # the lesson text was sent, only the identifiers were removed
         assert "Quillfeather" not in sent
         assert "avery.q@example.org" not in sent
 
-    def test_generators_are_reached_only_through_a_service(self, world, monkeypatch):
-        """At run time: the generator's caller is the registered service, not this adapter."""
+    @pytest.mark.parametrize(
+        "module_name, function, tool",
+        [
+            ("src.quiz_generator", "generate_quiz", "generate_quiz"),
+            ("src.question_regenerator", "regenerate_question", "regenerate_question"),
+        ],
+    )
+    def test_generators_are_reached_only_through_a_service(self, world, monkeypatch, module_name, function, tool):
+        """At run time: each model-backed tool reaches its generator from the registered service."""
+        import importlib
         import inspect
-
-        from src import quiz_generator
 
         callers = []
 
         def spy(*args, **kwargs):
-            callers.extend(f.filename.replace("\\", "/") for f in inspect.stack()[1:4])
+            callers.append(inspect.stack()[1].filename.replace("\\", "/"))
             return None
 
-        monkeypatch.setattr(quiz_generator, "generate_quiz", spy)
-        _, _, ids = world
-        call(make_server(world), "generate_quiz", {"class_id": ids["a_class"], "confirm": True})
-        assert callers and callers[0].endswith("src/services/quizzes.py")
+        monkeypatch.setattr(importlib.import_module(module_name), function, spy)
+        engine, _, ids = world
+        session = get_session(engine)
+        question_id = session.query(Question).filter_by(quiz_id=ids["a_quiz"]).first().id
+        session.close()
+        args = {"class_id": ids["a_class"]} if tool == "generate_quiz" else {"question_id": question_id}
+        call(make_server(world), tool, {**args, "confirm": True})
+        assert len(callers) == 1 and callers[0].endswith("src/services/quizzes.py"), callers
+
+    def test_every_model_backed_tool_has_a_generator_spy(self):
+        model_tools = {t.name for t in tools() if t.info.task}
+        assert model_tools == {"generate_quiz", "regenerate_question"}, (
+            "A new model-backed tool needs a case in test_generators_are_reached_only_through_a_service"
+        )
+
+    def test_every_write_tool_previews_without_confirm(self, world, fake_litellm):
+        """A sweep over all write tools: no change and no model call without confirm: true."""
+        engine, _, ids = world
+        session = get_session(engine)
+        question = session.query(Question).filter_by(quiz_id=ids["a_quiz"]).first()
+        question_id, question_text = question.id, question.text
+        session.close()
+        samples = {
+            "create_class": {"name": "Period 9"},
+            "generate_quiz": {"class_id": ids["a_class"], "num_questions": 2},
+            "regenerate_question": {"question_id": question_id},
+        }
+        assert set(samples) == {t.name for t in tools() if t.is_write}, "add a sample for the new write tool"
+        before = (count(world, Class), count(world, Quiz), count(world, Question))
+        server = make_server(world)
+        for name, args in samples.items():
+            result = call(server, name, args)
+            assert not result.is_error, result.content[0].text
+            assert result.structured_content["status"] == "preview"
+        assert (count(world, Class), count(world, Quiz), count(world, Question)) == before
+        session = get_session(engine)
+        assert session.get(Question, question_id).text == question_text
+        session.close()
+        assert fake_litellm.calls == []
 
     def test_adapter_source_never_imports_generators_or_the_gateway(self):
         """Statically: the adapter imports only the service layer and plumbing."""
@@ -425,8 +493,11 @@ class TestPolicy:
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 imported += [(a.name, None) for a in node.names]
-            elif isinstance(node, ast.ImportFrom) and node.module:
+            elif isinstance(node, ast.ImportFrom):
+                assert node.level == 0 and node.module, "no relative imports in the adapter"
                 imported += [(node.module, a.name) for a in node.names]
+        # ``from src import quiz_generator`` names the module in the imported name, not the module path.
+        imported = [(f"{m}.{n}", None) if m == "src" else (m, n) for m, n in imported]
         for module, name in imported:
             assert not module.startswith(forbidden_modules), module
             assert not module.endswith(("_generator", "_regenerator")), module
@@ -444,7 +515,15 @@ class TestPolicy:
             for n in ast.walk(tree)
             if isinstance(n, ast.Call)
         }
-        assert not calls & {"get_provider", "generate", "_generate", "completion"}
+        assert not calls & {"get_provider", "generate", "_generate", "completion", "__import__"}
+        # The one dynamic import resolves registry names, and only inside the service package.
+        dynamic = [
+            n
+            for n in ast.walk(tree)
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "import_module"
+        ]
+        assert len(dynamic) == 1
+        assert ast.unparse(dynamic[0].args[0]).startswith("f'src.services.")
 
     def test_no_tool_returns_student_performance_rows(self):
         """Result types are checked field by field: no per-student or score data reaches an agent."""
@@ -488,24 +567,44 @@ def test_stdio_round_trip(world, tmp_path):
     """Spawn the server as an MCP client would and call a tool over stdin/stdout."""
     from mcp import StdioServerParameters
 
-    _, config, _ = world
+    _, config, ids = world
+    class_id = ids["a_class"]
     config_path = tmp_path / "config.json"
     config_path.write_text(json.dumps(config), encoding="utf-8")
     script = (
-        "import json, sys; from src.mcp_server import Identity, serve_stdio; "
-        "serve_stdio(json.load(open(sys.argv[1])), Identity(username='alice'))"
+        "import json, pathlib, sys; from src.mcp_server import Identity, serve_stdio; "
+        "serve_stdio(json.loads(pathlib.Path(sys.argv[1]).read_text()), Identity(username='alice'))"
     )
     params = StdioServerParameters(
-        command=sys.executable, args=["-c", script, str(config_path)], cwd=ROOT, env={**os.environ, "PYTHONPATH": ROOT}
+        command=sys.executable,
+        args=["-c", script, str(config_path)],
+        cwd=ROOT,
+        env={
+            **os.environ,
+            "PYTHONPATH": os.pathsep.join(p for p in (ROOT, os.environ.get("PYTHONPATH")) if p),
+            "PYTHONUTF8": "1",
+        },
     )
 
     async def run():
+        with anyio.fail_after(180):  # a hung child must fail the test, not hang CI
+            return await exchange()
+
+    async def exchange():
         async with Client(params) as client:
             names = {t.name for t in (await client.list_tools()).tools}
             result = await client.call_tool("readability", {"text": "The cat sat on the mat."})
-            return names, result
+            # The Mock pipeline prints progress from a worker thread; it must not corrupt the protocol.
+            generated = await client.call_tool(
+                "generate_quiz", {"class_id": class_id, "num_questions": 2, "confirm": True}
+            )
+            after = await client.call_tool("whoami", {})
+            return names, result, generated, after
 
-    names, result = anyio.run(run)
+    names, result, generated, after = anyio.run(run)
     assert "generate_quiz" in names
     assert not result.is_error
     assert result.structured_content["total_words"] == 6
+    assert not generated.is_error, generated.content[0].text
+    assert generated.structured_content["status"] == "done"
+    assert after.structured_content["username"] == "alice"

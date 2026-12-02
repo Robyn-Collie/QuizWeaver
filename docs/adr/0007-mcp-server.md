@@ -37,7 +37,9 @@ same layer.
    `json_schema(result_type)`, the generator behind the OpenAPI document, so descriptions,
    defaults and `meta()` constraints match the REST API exactly. Tool annotations come from the
    registry too: `readOnlyHint` for `reads`, `openWorldHint` when the service has a model task, and
-   `_meta` carries `quizweaver/access` and `quizweaver/modelTask`. A test compares the tools the
+   `_meta` carries `quizweaver/access` and `quizweaver/modelTask`. Writes that change content in
+   place rather than add to it (`OVERWRITES`: `regenerate_question`) are marked `destructiveHint`,
+   so clients that ask before destructive tools ask here too, and their preview says so. A test compares the tools the
    SDK client lists with schemas computed from the registry.
 4. **Writes need `confirm: true`.** `reads` services run at once. Every `writes` tool has an
    extra `confirm` boolean in its input schema. Without `confirm: true` it validates the arguments,
@@ -52,7 +54,8 @@ same layer.
    the environment so it is not on the command line) or `--user <username>` for a local account.
    It refuses to start with neither or both. A token is re-checked on every call, so revoking it
    stops the server at once, and a read token gives a read-only server. `--read-only` drops the
-   write scope for either kind. The context is never the CLI's "local operator": ownership is
+   write scope for either kind. A caller without the write scope is not offered the write tools in
+   `tools/list` at all (and calling one anyway is refused by the service's scope check). The context is never the CLI's "local operator": ownership is
    checked as for a signed-in teacher, so another teacher's class or quiz is "not found".
 6. **Errors.** A `ServiceError` becomes a tool result with `isError: true` and the REST API's body
    as text: `{"error": {"code", "message"}}`, with the same codes (`invalid_request`,
@@ -91,6 +94,13 @@ same layer.
   session-level request, and many clients do not implement elicitation at all. A preview plus
   `confirm: true` works with every client, is visible in the conversation, and is easy to test.
   Elicitation can be added later as a second path for clients that declare it.
+- **A server-issued preview token that `confirm` must echo back.** It would bind a confirmation to
+  the exact arguments previewed, but it does not stop an agent steered by injected text: the agent
+  can make both calls itself. The protections that hold against such an agent are below the
+  adapter (scope, ownership, the task's data policy, the monthly budget) plus `--read-only` and the
+  client's own approval prompt, which `readOnlyHint`/`destructiveHint` feed. `confirm: true` is a
+  convention for well-behaved agents, and the ADR says so rather than calling it a security
+  boundary.
 - **Running the MCP server as a client of the REST API.** It would need the web server running and
   a token even for a local teacher, and would add an HTTP hop inside a single-process app (the
   same reason ADR 0003 rejected the API as the service layer).
