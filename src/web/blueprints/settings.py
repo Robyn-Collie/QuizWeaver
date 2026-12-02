@@ -159,6 +159,59 @@ def api_tokens():
     return response
 
 
+@settings_bp.route("/settings/research")
+@login_required
+def research_export_page():
+    """Preview and download the aggregate-only research export (ADR 0009). Read-only."""
+    from src.services import ServiceError
+    from src.services import research as research_services
+
+    min_group_size = request.args.get("min_group_size", default=research_services.DEFAULT_MIN_GROUP_SIZE, type=int)
+    export = None
+    error = None
+    try:
+        export = research_services.research_summary(
+            service_context(), research_services.ResearchExportRequest(min_group_size=min_group_size)
+        )
+    except ServiceError as exc:
+        error = exc.user_message
+    return render_template(
+        "settings/research.html",
+        export=export,
+        error=error,
+        min_group_size=min_group_size,
+        default_min=research_services.DEFAULT_MIN_GROUP_SIZE,
+    )
+
+
+@settings_bp.route("/settings/research/download")
+@login_required
+def research_export_download():
+    """Download the research export zip (data file plus manifest.json)."""
+    from io import BytesIO
+
+    from flask import send_file
+
+    from src.services import ServiceError
+    from src.services import research as research_services
+
+    fmt = request.args.get("format", "csv")
+    min_group_size = request.args.get("min_group_size", default=research_services.DEFAULT_MIN_GROUP_SIZE, type=int)
+    try:
+        result = research_services.export_research(
+            service_context(),
+            research_services.ResearchFileRequest(
+                min_group_size=min_group_size, format=fmt if fmt in ("csv", "json") else "csv"
+            ),
+        )
+    except ServiceError as exc:
+        flash(exc.user_message, "error")
+        return redirect(url_for("settings.research_export_page"), code=303)
+    return send_file(
+        BytesIO(result.content), as_attachment=True, download_name=result.filename, mimetype=result.mimetype
+    )
+
+
 # --- API Audit Log (E2E testing/transparency) ---
 
 

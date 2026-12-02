@@ -34,6 +34,9 @@
     },
     {
       "name": "Privacy"
+    },
+    {
+      "name": "Research"
     }
   ],
   "paths": {
@@ -1032,6 +1035,162 @@
           }
         }
       }
+    },
+    "/api/v1/research/summary": {
+      "get": {
+        "operationId": "getResearchSummary",
+        "summary": "Aggregate-only research tables with small groups suppressed.",
+        "description": "Aggregate-only research tables with small groups suppressed.. Deterministic: no language model is called.",
+        "tags": [
+          "Research"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-quizweaver-access": "reads",
+        "x-required-scope": "read",
+        "parameters": [
+          {
+            "name": "min_group_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 1000,
+              "description": "Smallest group that may be published (default 10; can only be raised)",
+              "default": 10
+            },
+            "description": "Smallest group that may be published (default 10; can only be raised)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Aggregate-only tables plus the manifest describing how they were protected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResearchExport"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          }
+        }
+      }
+    },
+    "/api/v1/research/export": {
+      "get": {
+        "operationId": "exportResearch",
+        "summary": "Download the research export as a zip: the data (CSV or JSON) plus manifest.json.",
+        "description": "Download the research export as a zip: the data (CSV or JSON) plus manifest.json.. Deterministic: no language model is called.",
+        "tags": [
+          "Research"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-quizweaver-access": "reads",
+        "x-required-scope": "read",
+        "parameters": [
+          {
+            "name": "min_group_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 1000,
+              "description": "Smallest group that may be published (default 10; can only be raised)",
+              "default": 10
+            },
+            "description": "Smallest group that may be published (default 10; can only be raised)"
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "csv",
+                "json"
+              ],
+              "default": "csv"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The exported file (Content-Disposition gives the file name).",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "text/csv"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "text/plain"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "application/pdf"
+                }
+              },
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "application/zip"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1946,6 +2105,194 @@
         ],
         "description": "Text to check."
       },
+      "ResearchExport": {
+        "type": "object",
+        "properties": {
+          "manifest": {
+            "$ref": "#/components/schemas/ResearchManifest"
+          },
+          "tables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResearchTable"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "manifest",
+          "tables"
+        ],
+        "description": "Aggregate-only tables plus the manifest describing how they were protected."
+      },
+      "ResearchManifest": {
+        "type": "object",
+        "properties": {
+          "format_version": {
+            "type": "string"
+          },
+          "generated_week": {
+            "type": "string"
+          },
+          "min_group_size": {
+            "type": "integer"
+          },
+          "min_records_per_cell": {
+            "type": "integer"
+          },
+          "class_sections": {
+            "type": "integer"
+          },
+          "period_first_week": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "period_last_week": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model_calls": {
+            "type": "integer"
+          },
+          "units": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "identifiers_removed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "excluded_records": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "suppression": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TableSuppression"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "format_version",
+          "generated_week",
+          "min_group_size",
+          "min_records_per_cell",
+          "class_sections",
+          "period_first_week",
+          "period_last_week",
+          "model_calls",
+          "units",
+          "rules",
+          "identifiers_removed",
+          "excluded_records",
+          "suppression"
+        ],
+        "description": "The parameters, rules and suppression applied to this export."
+      },
+      "ResearchRow": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "string"
+          },
+          "n": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mean_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "suppressed": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "group",
+          "n",
+          "percent",
+          "mean_score",
+          "suppressed"
+        ],
+        "description": "One group in a table. Suppressed rows carry no numbers."
+      },
+      "ResearchTable": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResearchRow"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "description",
+          "unit",
+          "rows"
+        ],
+        "description": "One aggregate table; the last row is the total."
+      },
       "StandardOut": {
         "type": "object",
         "properties": {
@@ -2070,6 +2417,39 @@
           "truncated"
         ],
         "description": "Matching standards (full text left out; use lookup for one standard)."
+      },
+      "TableSuppression": {
+        "type": "object",
+        "properties": {
+          "table": {
+            "type": "string"
+          },
+          "cells": {
+            "type": "integer"
+          },
+          "bucketed_categories": {
+            "type": "integer"
+          },
+          "primary_suppressed": {
+            "type": "integer"
+          },
+          "complementary_suppressed": {
+            "type": "integer"
+          },
+          "whole_table_suppressed": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "table",
+          "cells",
+          "bucketed_categories",
+          "primary_suppressed",
+          "complementary_suppressed",
+          "whole_table_suppressed"
+        ],
+        "description": "How many cells each rule suppressed in one table."
       }
     },
     "responses": {

@@ -11,5 +11,6 @@ decided, why, and which options were rejected, so the reasoning survives after t
 | [0004](0004-context-builder.md) | Context Builder: visible, editable, saved context packs | Accepted |
 | [0005](0005-evaluation-harness.md) | Evaluation harness: deterministic first, critic second | Accepted |
 | [0006](0006-public-api.md) | Versioned REST API and Python SDK over the service layer | Accepted |
+| [0009](0009-research-export.md) | Aggregate-only research export with minimum group size and complementary suppression | Accepted |
 
 New ADRs copy the shape of 0001: Context, Decision, Options rejected, Consequences.

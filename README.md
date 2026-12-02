@@ -133,9 +133,15 @@ QuizWeaver is built on research-backed principles for responsible use of languag
 
 ### REST API and Python SDK
 - **One service layer** -- The web UI, the CLI and the REST API call the same service functions in `src/services/`, so privacy, data-policy, budget and ownership rules live in one place. See [ADR 0003](docs/adr/0003-service-layer.md)
-- **Versioned REST API** -- `/api/v1` covers classes, quiz generation, regeneration, export, Bloom's/DOK counts, standards search, readability, the question bank and the privacy preview, with an [OpenAPI 3.1 spec](docs/api/openapi.json) generated from the service types
+- **Versioned REST API** -- `/api/v1` covers classes, quiz generation, regeneration, export, Bloom's/DOK counts, standards search, readability, the question bank, the privacy preview and the aggregate research export, with an [OpenAPI 3.1 spec](docs/api/openapi.json) generated from the service types
 - **Personal access tokens** -- Create read-only or read-write tokens under Settings > API tokens (or `python main.py api-token create`). Only a hash is stored, and a token only reaches its teacher's own class sections and shared ones
 - **Python SDK** -- `sdk/python` is a small typed client with no dependencies. The [API quickstart](docs/api/QUICKSTART.md) goes from install to a first Mock-generated quiz in a few minutes. See [ADR 0006](docs/adr/0006-public-api.md)
+
+### Research Export (Aggregates Only)
+- **Share patterns, not records** -- Settings > Research export (or `python main.py research-export`, or `GET /api/v1/research/export` with a read token) downloads a zip of aggregate tables: questions by standard, Bloom's level, DOK level and question type, and student-weighted average scores by standard, score band and class section
+- **Small groups are hidden** -- Any group under the minimum group size (10 by default; it can only be raised) is combined into "Other" or suppressed, and enough other cells are suppressed with it that it cannot be recovered by subtracting from the total
+- **No identifiers** -- No names, ids, question text, topics, notes or dates finer than a week. Group labels come only from fixed lists, and class sections get new random pseudonyms with every export
+- **Manifest included** -- `manifest.json` records the settings, the rules and how many cells each rule hid. No language model is called. See [ADR 0009](docs/adr/0009-research-export.md)
 
 ### AI Literacy & Transparency (Glass Box)
 - **Prompt Summary** -- After generation, teachers can see exactly what prompt was sent to the language model and what context was included
@@ -373,6 +379,7 @@ QuizWeaver/
 | `/settings/wizard` | Guided provider setup with LLM literacy context |
 | `/settings/privacy` | Never-send list and a live preview of what the privacy guard would send |
 | `/settings/api-tokens` | Create and revoke personal access tokens for the REST API |
+| `/settings/research` | Preview and download the aggregate-only research export |
 | `/api/v1/...` | REST API (token or signed-in session); see [docs/api/openapi.json](docs/api/openapi.json) |
 | `/api/v1/openapi.json` | OpenAPI 3.1 description of the REST API |
 | `/help` | User guide with language model literacy section |

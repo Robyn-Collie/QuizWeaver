@@ -15,7 +15,7 @@ import typing
 from dataclasses import dataclass
 from typing import Callable
 
-from src.services import analysis, classes, privacy, question_bank, quizzes, standards, tokens
+from src.services import analysis, classes, privacy, question_bank, quizzes, research, standards, tokens
 from src.services.errors import ERROR_STATUS
 from src.services.registry import WRITES
 from src.services.schema import _field_schema, add_component
@@ -77,6 +77,8 @@ ENDPOINTS: list[Endpoint] = [
     Endpoint("GET", "/standards/lookup", standards.lookup_standard, "lookupStandard", "Standards"),
     Endpoint("POST", "/tools/readability", analysis.readability, "readability", "Analysis"),
     Endpoint("POST", "/privacy/preview", privacy.preview_redaction, "previewRedaction", "Privacy"),
+    Endpoint("GET", "/research/summary", research.research_summary, "getResearchSummary", "Research"),
+    Endpoint("GET", "/research/export", research.export_research, "exportResearch", "Research", binary=True),
 ]
 
 
@@ -226,7 +228,9 @@ def build_openapi() -> dict:
             "license": {"name": "MIT", "identifier": "MIT"},
         },
         "servers": [{"url": "http://127.0.0.1:5000", "description": "Local QuizWeaver"}],
-        "tags": [{"name": t} for t in ("Account", "Classes", "Quizzes", "Analysis", "Standards", "Privacy")],
+        "tags": [
+            {"name": t} for t in ("Account", "Classes", "Quizzes", "Analysis", "Standards", "Privacy", "Research")
+        ],
         "paths": paths,
         "components": {
             "schemas": dict(sorted(components.items())),

@@ -20,6 +20,6 @@ __all__ = ["READS", "SERVICES", "WRITES", "RequestContext", "ServiceError", "ser
 
 def load_all():
     """Import every service module so ``SERVICES`` is complete."""
-    from src.services import analysis, classes, privacy, question_bank, quizzes, standards, tokens  # noqa: F401
+    from src.services import analysis, classes, privacy, question_bank, quizzes, research, standards, tokens  # noqa: F401
 
     return SERVICES

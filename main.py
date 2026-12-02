@@ -616,6 +616,7 @@ def main():
     from src.cli.privacy_commands import register_privacy_commands
     from src.cli.provider_commands import register_provider_commands
     from src.cli.quiz_commands import register_quiz_commands
+    from src.cli.research_commands import register_research_commands
     from src.cli.rubric_commands import register_rubric_commands
     from src.cli.standards_commands import register_standards_commands
     from src.cli.study_commands import register_study_commands
@@ -641,6 +642,7 @@ def main():
     register_tools_commands(subparsers)
     register_context_pack_commands(subparsers)
     register_eval_commands(subparsers)
+    register_research_commands(subparsers)
 
     args = parser.parse_args()
 
@@ -804,6 +806,10 @@ def main():
         from src.cli.user_commands import handle_add_user
 
         handle_add_user(config, args)
+    elif args.command == "research-export":
+        from src.cli.research_commands import handle_research_export
+
+        handle_research_export(config, args)
 
 
 if __name__ == "__main__":

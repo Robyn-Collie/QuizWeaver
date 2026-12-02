@@ -22,5 +22,8 @@ llm:
 #   teacher_caps: {"3": 10}         # by user id
 #   task_policies:                  # tighten a request type; loosening is ignored
 #     reteach: zero-retention
+# --- Research export (see docs/adr/0009-research-export.md) ---
+# research:
+#   min_group_size: 15   # raise the floor for this install; values below 10 are ignored
 generation:
   default_grade_level: 7th Grade
