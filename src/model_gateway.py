@@ -417,3 +417,61 @@ def record_usage(
     finally:
         session.close()
         engine.dispose()
+
+
+def last_usage_id(config: dict | None) -> int | None:
+    """Id of the newest usage-ledger row, or None with no ledger (used to bracket a run)."""
+    from sqlalchemy import func
+
+    from src.database import GatewayUsage, get_session
+
+    engine = _usage_engine(config)
+    if engine is None:
+        return None
+    session = get_session(engine)
+    try:
+        return int(session.query(func.coalesce(func.max(GatewayUsage.id), 0)).scalar() or 0)
+    except Exception as exc:
+        if _is_missing_table(exc):
+            return None
+        raise
+    finally:
+        session.close()
+        engine.dispose()
+
+
+def usage_after(
+    config: dict | None, after_id: int, route_name: str, task: str, teacher_id: int | None
+) -> dict[str, Any] | None:
+    """Totals of the ledger rows written after *after_id* for one route, task and teacher.
+
+    Returns ``{"calls", "input_tokens", "output_tokens", "cost_usd", "latency_ms"}``,
+    or None with no ledger. The Model Lab uses it to report what each route
+    actually cost, as recorded by the gateway.
+    """
+    from src.database import GatewayUsage, get_session
+
+    engine = _usage_engine(config)
+    if engine is None:
+        return None
+    session = get_session(engine)
+    try:
+        q = session.query(GatewayUsage).filter(
+            GatewayUsage.id > after_id, GatewayUsage.route == route_name, GatewayUsage.task == task
+        )
+        q = q.filter(GatewayUsage.user_id.is_(None) if teacher_id is None else GatewayUsage.user_id == teacher_id)
+        rows = q.all()
+        return {
+            "calls": len(rows),
+            "input_tokens": sum(r.input_tokens or 0 for r in rows),
+            "output_tokens": sum(r.output_tokens or 0 for r in rows),
+            "cost_usd": float(sum(r.cost_usd or 0.0 for r in rows)),
+            "latency_ms": sum(r.latency_ms or 0 for r in rows),
+        }
+    except Exception as exc:
+        if _is_missing_table(exc):
+            return None
+        raise
+    finally:
+        session.close()
+        engine.dispose()

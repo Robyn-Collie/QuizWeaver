@@ -258,9 +258,49 @@ def run_eval(
     }
 
 
+def critic_stage(
+    critic_agent,
+    questions: list[dict],
+    *,
+    question_types: list[str] | None,
+    passage: str,
+    guidelines: str,
+    cognitive_config: dict[str, Any] | None = None,
+) -> tuple[dict[str, Any], bool]:
+    """Run the Critic agent on the structurally valid questions.
+
+    Returns ``(record, approved)``. ``record`` holds the verdict status, the
+    share of valid questions the critic passed, and its feedback; ``approved``
+    is True only for an APPROVED verdict. Questions that fail pre-validation
+    are never shown to the critic. Shared by the eval runner and the Model Lab.
+    """
+    from src.critic_validation import pre_validate_questions
+    from src.llm_provider import ProviderError
+
+    valid = [
+        questions[r["index"]]
+        for r in pre_validate_questions(questions, {"allowed_types": question_types})
+        if r["passed"]
+    ]
+    if not valid:
+        return {"status": "SKIPPED", "question_pass_rate": 0.0, "reason": "no valid questions"}, False
+    try:
+        verdict = critic_agent.critique(valid, guidelines, passage, cognitive_config=cognitive_config or {})
+    except Exception as exc:
+        message = exc.user_message if isinstance(exc, ProviderError) else f"{type(exc).__name__}: {exc}"
+        return {"status": "ERROR", "question_pass_rate": 0.0, "error": message}, False
+    passed = len({i for i in verdict.get("passed_indices", []) if isinstance(i, int) and 0 <= i < len(valid)})
+    record = {
+        "status": verdict.get("status"),
+        "question_pass_rate": round(passed / len(valid), 4),
+        "failed_indices": verdict.get("failed_indices", []),
+        "feedback": verdict.get("feedback"),
+    }
+    return record, verdict.get("status") == "APPROVED"
+
+
 def _run_cases(cases, eval_set, generator, critic_agent, guidelines, is_mock, results, say) -> str | None:
     """Generate and score each case, appending to *results*. Returns an abort reason or None."""
-    from src.critic_validation import pre_validate_questions
     from src.llm_provider import ProviderError, get_api_audit_log
     from src.privacy_guard import get_redaction_log, summarize_redactions
 
@@ -306,39 +346,20 @@ def _run_cases(cases, eval_set, generator, critic_agent, guidelines, is_mock, re
         }
 
         if critic_agent is not None:
-            record["critic"] = {"status": "SKIPPED", "question_pass_rate": 0.0, "reason": "no valid questions"}
-            record["final_pass"] = 0.0
-            valid = [
-                questions[r["index"]]
-                for r in pre_validate_questions(questions, {"allowed_types": case.question_types})
-                if r["passed"]
-            ]
-            if valid:
-                try:
-                    verdict = critic_agent.critique(
-                        valid,
-                        guidelines,
-                        case.passage,
-                        cognitive_config={
-                            "cognitive_framework": case.cognitive_framework,
-                            "cognitive_distribution": case.cognitive_distribution,
-                            "difficulty": case.difficulty,
-                        },
-                    )
-                    passed = len(
-                        {i for i in verdict.get("passed_indices", []) if isinstance(i, int) and 0 <= i < len(valid)}
-                    )
-                    record["critic"] = {
-                        "status": verdict.get("status"),
-                        "question_pass_rate": round(passed / len(valid), 4),
-                        "failed_indices": verdict.get("failed_indices", []),
-                        "feedback": verdict.get("feedback"),
-                    }
-                    # The critic can only take a pass away, never grant one.
-                    record["final_pass"] = 1.0 if score.passed and verdict.get("status") == "APPROVED" else 0.0
-                except Exception as exc:
-                    message = exc.user_message if isinstance(exc, ProviderError) else f"{type(exc).__name__}: {exc}"
-                    record["critic"] = {"status": "ERROR", "question_pass_rate": 0.0, "error": message}
+            record["critic"], approved = critic_stage(
+                critic_agent,
+                questions,
+                question_types=case.question_types,
+                passage=case.passage,
+                guidelines=guidelines,
+                cognitive_config={
+                    "cognitive_framework": case.cognitive_framework,
+                    "cognitive_distribution": case.cognitive_distribution,
+                    "difficulty": case.difficulty,
+                },
+            )
+            # The critic can only take a pass away, never grant one.
+            record["final_pass"] = 1.0 if score.passed and approved else 0.0
 
         calls = get_api_audit_log()[audit_start:]
         record["usage"] = {

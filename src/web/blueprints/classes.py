@@ -356,3 +356,133 @@ def context_pack_delete(class_id, pack_id):
         abort(404)
     flash("Context pack deleted.", "success")
     return redirect(url_for("classes.context_packs_list", class_id=class_id), code=303)
+
+
+# --- Model Lab (ADR 0010) ---
+
+
+def _form_int(form, name, default):
+    """An ASCII whole number from a form field; 0 for anything else (so validation reports it)."""
+    raw = (form.get(name) or str(default)).strip()
+    return int(raw) if raw.isascii() and raw.isdigit() else 0
+
+
+def _lab_settings(form):
+    """LabSettings from the Model Lab form (or query string)."""
+    from src.model_lab import DEFAULT_TYPES, LabSettings
+
+    return LabSettings(
+        num_questions=_form_int(form, "num_questions", 5),
+        question_types=form.getlist("question_types") or list(DEFAULT_TYPES),
+        cognitive_framework=(form.get("cognitive_framework") or "").strip() or None,
+        difficulty=_form_int(form, "difficulty", 3),
+        critic=bool(form.get("critic")),
+    )
+
+
+def _render_lab(class_obj, pack_id=None, settings=None, selected=None, problems=None, status=200):
+    from flask import current_app
+    from flask import session as flask_session
+
+    from src.context_pack import get_pack, list_packs
+    from src.critic_validation import VALID_TYPES
+    from src.model_lab import LabSettings, list_comparisons, plan
+
+    session = _get_session()
+    packs = list_packs(session, class_obj.id)
+    # A pack id from another class (or a stale one) falls back to this class's newest pack.
+    pack = (get_pack(session, pack_id, class_obj.id) if pack_id else None) or (packs[0] if packs else None)
+    settings = settings or LabSettings()
+    lab_plan = plan(current_app.config["APP_CONFIG"], pack, settings, flask_session.get("user_id"))
+    if selected is None:
+        selected = [r["name"] for r in lab_plan["routes"] if r["allowed"] and not r["needs_key"]][:2]
+    return render_template(
+        "classes/model_lab.html",
+        class_obj=class_obj,
+        packs=packs,
+        pack=pack,
+        settings=settings,
+        plan=lab_plan,
+        selected=selected,
+        question_types=sorted(VALID_TYPES),
+        comparisons=list_comparisons(session, class_obj.id),
+        problems=problems or [],
+    ), status
+
+
+@classes_bp.route("/classes/<int:class_id>/model-lab", methods=["GET", "POST"])
+@login_required
+def model_lab(class_id):
+    """Pick a context pack and 2-3 routes, see policy tags and estimates, run, and list saved comparisons."""
+    from flask import current_app
+    from flask import session as flask_session
+
+    from src.context_pack import get_pack
+    from src.model_lab import ModelLabError, run_comparison, save_comparison
+
+    session = _get_session()
+    class_obj = get_class(session, class_id)
+    if not class_obj:
+        abort(404)
+    source = request.form if request.method == "POST" else request.args
+    pack_id = _form_int(source, "pack_id", "") or None
+    settings = _lab_settings(source) if source.get("num_questions") else None
+    if request.method == "GET":
+        return _render_lab(class_obj, pack_id=pack_id, settings=settings)
+
+    routes = request.form.getlist("routes")
+    pack = get_pack(session, pack_id, class_id) if pack_id else None
+    if pack is None:
+        return _render_lab(
+            class_obj,
+            settings=settings,
+            selected=routes,
+            problems=["Choose a saved context pack for this class."],
+            status=400,
+        )
+    user_id = flask_session.get("user_id")
+    try:
+        result = run_comparison(
+            current_app.config["APP_CONFIG"],
+            pack,
+            routes,
+            settings or _lab_settings(request.form),
+            grade_level=class_obj.grade_level or "",
+            teacher_id=user_id,
+        )
+    except ModelLabError as exc:
+        return _render_lab(
+            class_obj, pack_id=pack.id, settings=settings, selected=routes, problems=exc.problems, status=400
+        )
+    comparison_id = save_comparison(session, class_id, result, pack_id=pack.id, user_id=user_id)
+    return redirect(url_for("classes.model_lab_view", class_id=class_id, comparison_id=comparison_id), code=303)
+
+
+@classes_bp.route("/classes/<int:class_id>/model-lab/<int:comparison_id>")
+@login_required
+def model_lab_view(class_id, comparison_id):
+    """One saved comparison. Comparisons are only reachable through their own class."""
+    from src.model_lab import STATUS_LABELS, get_comparison
+
+    session = _get_session()
+    class_obj = get_class(session, class_id)
+    if not class_obj:
+        abort(404)
+    comparison = get_comparison(session, comparison_id, class_id)
+    if comparison is None:
+        abort(404)
+    return render_template(
+        "classes/model_lab_result.html", class_obj=class_obj, comparison=comparison, status_labels=STATUS_LABELS
+    )
+
+
+@classes_bp.route("/classes/<int:class_id>/model-lab/<int:comparison_id>/delete", methods=["POST"])
+@login_required
+def model_lab_delete(class_id, comparison_id):
+    """Delete a saved comparison."""
+    from src.model_lab import delete_comparison
+
+    if not delete_comparison(_get_session(), comparison_id, class_id):
+        abort(404)
+    flash("Comparison deleted.", "success")
+    return redirect(url_for("classes.model_lab", class_id=class_id), code=303)

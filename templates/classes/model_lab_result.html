@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Model Lab comparison: {{ class_obj.name }} - QuizWeaver{% endblock %}
+
+{% macro pct(v) %}{% if v is none %}-{% else %}{{ "%.0f"|format(v * 100) }}%{% endif %}{% endmacro %}
+
+{% block content %}
+<h1>Model Lab comparison</h1>
+<p>{{ class_obj.name }} &middot; context pack <strong>{{ comparison.pack_name }}</strong> &middot; {{ comparison.saved_at }}
+&middot; {{ comparison.settings.num_questions }} questions ({{ comparison.settings.question_types|join(', ') }}){% if comparison.settings.cognitive_framework %} &middot; {{ comparison.settings.cognitive_framework }}{% endif %}</p>
+
+<div class="section-actions">
+    <a href="/classes/{{ class_obj.id }}/model-lab" class="btn btn-secondary">Back to Model Lab</a>
+</div>
+
+<div class="glass-box-subsection model-lab-notes">
+    <h2>Why the outputs differ</h2>
+    <p><small>These notes are written by fixed rules from the numbers below, not by a model.</small></p>
+    <ul>{% for n in comparison.notes %}<li>{{ n }}</li>{% endfor %}</ul>
+</div>
+
+<h2>Side by side</h2>
+<table class="data-table model-lab-metrics">
+    <thead>
+        <tr><th>Check</th>{% for r in comparison.routes %}<th>Route {{ r.letter }}: {{ r.label }}<br><small><code>{{ r.model }}</code></small></th>{% endfor %}</tr>
+    </thead>
+    <tbody>
+        <tr><td>Data policy</td>{% for r in comparison.routes %}<td><span class="policy-tag policy-{{ r.policy }}">{{ r.policy }}</span></td>{% endfor %}</tr>
+        <tr><td>Status</td>{% for r in comparison.routes %}<td><strong>{{ status_labels.get(r.status, r.status) }}</strong>{% if r.message %}<br><small>{{ r.message }}</small>{% endif %}</td>{% endfor %}</tr>
+        <tr><td>Cost</td>{% for r in comparison.routes %}<td>{% if r.status == 'ok' %}${{ "%.4f"|format(r.cost_usd) }} <small>({{ {'free': 'free', 'ledger': 'from usage ledger', 'estimate': 'estimated', 'none': 'no record'}.get(r.cost_source, r.cost_source) }})</small>{% else %}$0 <small>(nothing sent)</small>{% endif %}<br><small>estimate before run: ${{ "%.4f"|format(r.estimate.cost_usd if r.estimate else 0) }}</small></td>{% endfor %}</tr>
+        <tr><td>Time</td>{% for r in comparison.routes %}<td>{% if r.status == 'ok' %}{{ "%.1f"|format(r.latency_seconds) }} s{% else %}-{% endif %}</td>{% endfor %}</tr>
+        <tr><td>Tokens (in / out)</td>{% for r in comparison.routes %}<td>{% if r.calls %}{{ r.input_tokens }} / {{ r.output_tokens }}{% else %}-{% endif %}</td>{% endfor %}</tr>
+        <tr><td>Questions written</td>{% for r in comparison.routes %}<td>{{ r.details.question_count if r.details else '-' }}</td>{% endfor %}</tr>
+        <tr><td>Valid structure</td>{% for r in comparison.routes %}<td>{{ pct(r.metrics.schema_valid_rate) if r.metrics else '-' }}</td>{% endfor %}</tr>
+        <tr><td>Valid answer key</td>{% for r in comparison.routes %}<td>{{ pct(r.metrics.answer_key_valid_rate) if r.metrics else '-' }}</td>{% endfor %}</tr>
+        <tr><td>Requested question types</td>{% for r in comparison.routes %}<td>{{ pct(r.metrics.type_compliance_rate) if r.metrics else '-' }}</td>{% endfor %}</tr>
+        <tr><td>No near-duplicates</td>{% for r in comparison.routes %}<td>{{ pct(r.metrics.duplicate_free_rate) if r.metrics else '-' }}</td>{% endfor %}</tr>
+        <tr><td>Reading level (Flesch-Kincaid grade)</td>{% for r in comparison.routes %}<td>{% if r.details and r.details.reading_grade is not none %}{{ "%.1f"|format(r.details.reading_grade) }}{% if r.metrics.reading_level_ok == 0 %} (above class){% endif %}{% else %}-{% endif %}</td>{% endfor %}</tr>
+        <tr><td>Standards addressed{% if comparison.standards_unchecked %}<br><small>Not checkable (no standard text in the pack): {{ comparison.standards_unchecked|join(', ') }}</small>{% endif %}</td>{% for r in comparison.routes %}<td>{% if r.details and r.details.standards_covered %}{% for code, ok in r.details.standards_covered.items() %}{{ code }}: {{ 'yes' if ok else 'no' }}{% if not loop.last %}<br>{% endif %}{% endfor %}{% else %}-{% endif %}</td>{% endfor %}</tr>
+        {% if comparison.settings.cognitive_framework %}
+        <tr><td>Cognitive level labeled</td>{% for r in comparison.routes %}<td>{{ pct(r.metrics.cognitive_tag_rate) if r.metrics else '-' }}</td>{% endfor %}</tr>
+        <tr><td>Questions per level</td>{% for r in comparison.routes %}<td>{% if r.details and r.details.cognitive_levels %}{% for level, count in r.details.cognitive_levels.items() %}L{{ level }}: {{ count }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}-{% endif %}</td>{% endfor %}</tr>
+        {% endif %}
+        <tr><td>Grounded in the context pack</td>{% for r in comparison.routes %}<td>{{ pct(r.metrics.grounding_rate) if r.metrics else '-' }}</td>{% endfor %}</tr>
+        {% if comparison.settings.critic %}
+        <tr><td>Critic passed (optional)</td>{% for r in comparison.routes %}<td>{% if r.critic %}{{ r.critic.status }}{% if r.critic.status not in ('ERROR', 'SKIPPED') %}: {{ pct(r.critic.question_pass_rate) }}{% endif %}{% else %}-{% endif %}</td>{% endfor %}</tr>
+        {% endif %}
+        <tr><td>Privacy guard</td>{% for r in comparison.routes %}<td>{% if r.privacy_redactions and r.privacy_redactions.total %}{{ r.privacy_redactions.total }} value(s) replaced before sending{% elif r.status == 'ok' %}nothing to remove{% else %}-{% endif %}</td>{% endfor %}</tr>
+    </tbody>
+</table>
+
+<h2>The questions</h2>
+<div class="model-lab-columns">
+    {% for r in comparison.routes %}
+    <section class="model-lab-column">
+        <h3>Route {{ r.letter }}: {{ r.label }}</h3>
+        {% if r.questions %}
+        <ol>
+            {% for q in r.questions %}
+            <li>
+                <p>{{ q.text or q.question or '(no question text)' }} <small>[{{ q.type or '?' }}{% if q.cognitive_level %}, {{ q.cognitive_level }}{% endif %}]</small></p>
+                {% if q.options and q.options is iterable and q.options is not string %}
+                <ul>{% for o in q.options %}<li>{{ o }}{% if q.correct_index is defined and loop.index0 == q.correct_index %} <strong>(key)</strong>{% endif %}</li>{% endfor %}</ul>
+                {% elif q.correct_answer is defined %}
+                <p><small>Answer: {{ q.correct_answer }}</small></p>
+                {% endif %}
+            </li>
+            {% endfor %}
+        </ol>
+        {% else %}
+        <p>{{ r.message or 'No questions.' }}</p>
+        {% endif %}
+    </section>
+    {% endfor %}
+</div>
+
+<p><small>Each route ran once and these questions are drafts. Nothing here reaches students: to use questions, generate a quiz with the route you trust and review it as usual.</small></p>
+{% endblock %}

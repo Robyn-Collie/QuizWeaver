@@ -175,6 +175,10 @@ def check_if_migration_needed(db_path):
             cursor.execute("PRAGMA table_info(lesson_plans)")
             lesson_plan_metadata_exists = "generation_metadata" in [row[1] for row in cursor.fetchall()]
 
+        # Check Model Lab comparisons (migration 018)
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='model_lab_comparisons'")
+        model_lab_exists = cursor.fetchone() is not None
+
         conn.close()
 
         return (
@@ -196,6 +200,7 @@ def check_if_migration_needed(db_path):
             or not context_packs_exists
             or not lesson_plan_metadata_exists
             or not oauth_identities_exists
+            or not model_lab_exists
         )
     except Exception as e:
         print(f"Error checking migration status: {e}")

@@ -102,7 +102,7 @@ Constraints that shaped the design:
   migration, and can be read by any tool, including the later Model Lab. The cost is repository
   growth, so only baselines and deliberate example runs are committed; everyday runs can be saved
   elsewhere with `--out` or skipped with `--no-save`. Migration number 018 was reserved for this
-  feature and is left unused.
+  feature and left unused; the Model Lab (ADR 0010) now uses it for its per-class comparisons.
 - **Embedding similarity for duplicates and grounding.** It would need a model call, so the checks
   would no longer be pure or free. Word-set overlap is cruder but deterministic and explainable.
 - **Unseeded Mock runs with a wide tolerance.** A wide tolerance hides real regressions. Seeding

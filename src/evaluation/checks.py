@@ -216,9 +216,22 @@ def _words(text: str) -> list[str]:
     return re.findall(r"[a-z0-9][a-z0-9'-]*", text.lower())
 
 
+def content_word_stems(text: str) -> list[str]:
+    """Content words of *text* in order of first use, lower-case and cut to 5 letters.
+
+    The same rule grounding uses, so 'cells' matches 'cell'. Public so other
+    tools (the Model Lab's standard keywords) apply exactly this rule.
+    """
+    stems: dict[str, None] = {}  # ordered set
+    for w in _words(text):
+        if len(w) >= 4 and w not in _STOPWORDS:
+            stems.setdefault(w[:5], None)
+    return list(stems)
+
+
 def _content_words(text: str) -> set[str]:
     """Lower-case content words, cut to 5 letters so 'cells' matches 'cell'."""
-    return {w[:5] for w in _words(text) if len(w) >= 4 and w not in _STOPWORDS}
+    return set(content_word_stems(text))
 
 
 def question_text(q: dict[str, Any]) -> str:

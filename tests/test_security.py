@@ -680,10 +680,19 @@ class TestContextPackOwnership:
             "/classes/{class}/context-packs",
             "/classes/{class}/context-packs/new",
             "/classes/{class}/context-packs/{pack}",
+            "/classes/{class}/model-lab",
+            "/classes/{class}/model-lab?pack_id={pack}",
         ],
     )
     def test_other_teachers_pack_pages_are_404(self, csrf_client, other_pack, path):
         assert csrf_client.get(path.format(**other_pack)).status_code == 404
+
+    def test_other_teachers_model_lab_cannot_run(self, csrf_client, other_pack):
+        resp = csrf_client.post(
+            "/classes/{class}/model-lab".format(**other_pack),
+            data={"pack_id": other_pack["pack"], "routes": ["mock"], "num_questions": "3"},
+        )
+        assert resp.status_code == 404
 
     def test_other_teachers_pack_cannot_be_deleted(self, csrf_client, other_pack, secure_app_with_user):
         from src.context_pack import get_pack
@@ -761,3 +770,59 @@ class TestOAuthSecurity:
         oauth = example["auth"]["oauth"]
         assert oauth["enabled"] is False
         assert "client_secret" not in str(oauth) and "client_id:" not in str(oauth)
+
+
+class TestModelLabSecurity:
+    """Model Lab routes (ADR 0010): CSRF on every POST, login on every page."""
+
+    def _logged_in(self, app):
+        client = app.test_client()
+        with client.session_transaction() as sess:
+            sess["logged_in"] = True
+            sess["username"] = "testteacher"
+            sess["user_id"] = 1
+        return client
+
+    def _make_class(self, app):
+        from src.classroom import create_class
+
+        session = get_session(app.config["DB_ENGINE"])
+        class_id = create_class(session, "Security Class", grade_level="7th Grade").id
+        session.close()
+        return class_id
+
+    def test_run_without_csrf_token_rejected(self, secure_app_with_user):
+        class_id = self._make_class(secure_app_with_user)
+        client = self._logged_in(secure_app_with_user)
+        resp = client.post(f"/classes/{class_id}/model-lab", data={"pack_id": "1", "routes": ["mock", "x"]})
+        assert resp.status_code == 400
+        from src.model_lab import list_comparisons
+
+        session = get_session(secure_app_with_user.config["DB_ENGINE"])
+        assert list_comparisons(session, class_id) == []
+        session.close()
+
+    def test_delete_without_csrf_token_rejected(self, secure_app_with_user):
+        class_id = self._make_class(secure_app_with_user)
+        client = self._logged_in(secure_app_with_user)
+        assert client.post(f"/classes/{class_id}/model-lab/1/delete").status_code == 400
+
+    def test_lab_form_carries_csrf_token(self, secure_app_with_user):
+        from src.context_pack import draft_pack, save_pack
+
+        class_id = self._make_class(secure_app_with_user)
+        session = get_session(secure_app_with_user.config["DB_ENGINE"])
+        save_pack(session, draft_pack(session, class_id, name="Security pack"))
+        session.close()
+        client = self._logged_in(secure_app_with_user)
+        html = client.get(f"/classes/{class_id}/model-lab").data.decode()
+        assert html.count('name="csrf_token"') >= 1
+        # The GET form that picks a pack must not put the CSRF token in a URL.
+        get_form = html.split('<form method="GET"', 1)[1].split("</form>", 1)[0]
+        assert "csrf_token" not in get_form
+
+    def test_routes_require_login(self, secure_app_with_user):
+        class_id = self._make_class(secure_app_with_user)
+        client = secure_app_with_user.test_client()
+        assert client.get(f"/classes/{class_id}/model-lab").status_code == 303
+        assert client.get(f"/classes/{class_id}/model-lab/1").status_code == 303

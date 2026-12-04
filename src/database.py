@@ -101,6 +101,7 @@ class Class(Base):
     study_sets = relationship("StudySet", back_populates="class_obj")
     roster_entries = relationship("RosterEntry", back_populates="class_obj", cascade="all, delete-orphan")
     context_packs = relationship("ContextPackRecord", back_populates="class_obj", cascade="all, delete-orphan")
+    model_lab_comparisons = relationship("ModelLabComparison", back_populates="class_obj", cascade="all, delete-orphan")
 
 
 class LessonLog(Base):
@@ -599,6 +600,26 @@ class ContextPackRecord(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow)
     class_obj = relationship("Class", back_populates="context_packs")
+
+
+class ModelLabComparison(Base):
+    """A saved Model Lab comparison for one class section (see ``src/model_lab.py``).
+
+    ``data`` holds the comparison: per route its policy tag, status, generated
+    questions, harness metrics, cost and latency, plus the plain-language
+    notes and the context pack's summary (labels and token counts). It holds
+    no prompt text.
+    """
+
+    __tablename__ = "model_lab_comparisons"
+    id = Column(Integer, primary_key=True)
+    class_id = Column(Integer, ForeignKey("classes.id", ondelete="CASCADE"), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    context_pack_id = Column(Integer, ForeignKey("context_packs.id", ondelete="SET NULL"), nullable=True)
+    pack_name = Column(String, nullable=False, default="")
+    data = Column(Text, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    class_obj = relationship("Class", back_populates="model_lab_comparisons")
 
 
 class GatewayUsage(Base):

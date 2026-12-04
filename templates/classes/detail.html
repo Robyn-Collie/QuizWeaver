@@ -16,6 +16,7 @@
     <a href="/classes/{{ class_obj.id }}/generate" class="btn btn-primary">Generate Quiz</a>
     <a href="/classes/{{ class_obj.id }}/analytics" class="btn btn-primary">Performance Analytics</a>
     <a href="/classes/{{ class_obj.id }}/context-packs" class="btn btn-secondary" title="See, edit and price the classroom context sent to the model">Context Packs ({{ class_obj.context_packs|length }})</a>
+    <a href="/classes/{{ class_obj.id }}/model-lab" class="btn btn-secondary" title="Send the same context pack to two or three models and compare their quizzes">Model Lab</a>
     <a href="/classes/{{ class_obj.id }}/roster" class="btn btn-secondary" title="Names here are removed from anything sent to a language model">Roster ({{ class_obj.roster_entries|length }})</a>
     <a href="/classes/{{ class_obj.id }}/edit" class="btn btn-secondary">Edit Class</a>
     <form method="POST" action="/classes/{{ class_obj.id }}/delete" class="inline-form" onsubmit="return confirm('Delete this class? This cannot be undone.')">
