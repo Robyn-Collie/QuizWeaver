@@ -1,6 +1,5 @@
 # --- Local Environment ---
 .env
-config.yaml
 .venv/
 .deps_installed
 
@@ -68,5 +67,5 @@ coverage.xml
 .bin/
 nul
 
-# Test artifact left by tests/test_postgresql_compat.py
+# Backstop: tests/test_postgresql_compat.py uses tmp_path for this name now
 should_not_use.db

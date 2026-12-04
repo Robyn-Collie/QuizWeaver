@@ -9,6 +9,13 @@ configuration format. Such changes are listed under **Changed** or **Removed** w
 
 ## [Unreleased]
 
+### Fixed
+
+- The MCP server reports QuizWeaver's release version (from `pyproject.toml`) instead of a fixed
+  `1.0.0`. The README and CLAUDE.md now match the code on migrations, blueprints (including
+  `api_v1`), model providers, the tracked Mock `config.yaml` and the report-only security scan, and
+  `tests/test_postgresql_compat.py` no longer writes `should_not_use.db` into the repository.
+
 ## [0.13.0] - 2026-12-04
 
 Every language-model request now passes a deterministic privacy guard and a policy-routed gateway.
