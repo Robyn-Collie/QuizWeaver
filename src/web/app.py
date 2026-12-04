@@ -191,6 +191,11 @@ def create_app(config=None):
             return [s.strip() for s in value.split(",") if s.strip()]
         return []
 
+    # Optional OAuth sign-in (ADR 0008): off unless auth.oauth.enabled is true.
+    from src.web.oauth import init_oauth
+
+    init_oauth(app, config)
+
     register_routes(app)
 
     # The REST API does its own CSRF check: bearer-token requests skip it

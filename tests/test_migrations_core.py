@@ -107,6 +107,9 @@ def mini_migrations(tmp_path):
         "CREATE TABLE IF NOT EXISTS api_tokens (\n"
         "    id INTEGER PRIMARY KEY\n"
         ");\n"
+        "CREATE TABLE IF NOT EXISTS oauth_identities (\n"
+        "    id INTEGER PRIMARY KEY\n"
+        ");\n"
     )
     (mig_dir / "001_init.sql").write_text(sql)
     return str(mig_dir)

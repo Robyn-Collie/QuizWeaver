@@ -760,13 +760,14 @@ def main():
             "quiz-levels": quiz_commands.handle_quiz_levels,
         }[args.command]
         handler(config, args)
-    elif args.command in ("readability", "search-bank", "api-token"):
+    elif args.command in ("readability", "search-bank", "api-token", "oauth-links"):
         from src.cli import tools_commands
 
         handler = {
             "readability": tools_commands.handle_readability,
             "search-bank": tools_commands.handle_search_bank,
             "api-token": tools_commands.handle_api_token,
+            "oauth-links": tools_commands.handle_oauth_links,
         }[args.command]
         handler(config, args)
     elif args.command == "lookup-standard":

@@ -13,6 +13,8 @@ flask-wtf==1.2.2
 litellm==1.108.9
 # Credentials for Vertex AI routes (application-default credentials)
 google-auth==2.62.2
+# Optional OAuth sign-in, off by default (see docs/adr/0008-optional-oauth.md)
+authlib==1.9.10
 gunicorn==25.1.0
 gtts==2.5.4
 # MCP server (docs/adr/0007-mcp-server.md): the official SDK, stdio transport.
