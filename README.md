@@ -215,10 +215,49 @@ app.run(host='127.0.0.1', port=5000)
 
 Open http://localhost:5000 -- the onboarding wizard will guide you through creating your first class.
 
+### Developer Setup
+
+[uv](https://docs.astral.sh/uv/) is the quickest way to a development environment. Both lock files
+pin every package with a SHA-256 hash, so uv and pip install exactly the same versions:
+
+```bash
+uv venv .venv --python 3.12
+uv pip install --python .venv --require-hashes -r requirements.lock -r requirements-dev.lock
+# without uv: python -m venv .venv, activate it, then
+# pip install --require-hashes -r requirements.lock -r requirements-dev.lock
+```
+
+`requirements-dev.lock` adds the development tools (ruff, mypy, pytest-cov). Teachers running the
+app only need `requirements.lock`.
+
 ### Run Tests
 
 ```bash
-python -m pytest       # 2261 tests, all passing
+.venv/Scripts/python -m pytest -q      # Windows
+.venv/bin/python -m pytest -q          # macOS / Linux
+```
+
+### Lint, Format and Type Check
+
+CI runs these on every pull request; run them before pushing:
+
+```bash
+ruff check .            # lint (add --fix for safe automatic fixes)
+ruff format .           # format (CI runs: ruff format --check .)
+mypy                    # strict type check of the modules listed in pyproject.toml
+```
+
+ruff targets Python 3.10. mypy runs `--strict` on the service layer, the model gateway, the privacy
+guard and the MCP server; other modules join the list once they pass (see
+[ADR 0011](docs/adr/0011-modernize-tooling.md)). To make `git blame` skip the repo-wide formatting
+commit, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
+
+To change a pinned dependency, edit `requirements.txt` (app) or `requirements-dev.txt` (tools),
+then regenerate the matching lock:
+
+```bash
+uv pip compile requirements.txt --universal --generate-hashes --python-version 3.10 -o requirements.lock
+uv pip compile requirements-dev.txt --universal --generate-hashes --python-version 3.10 -c requirements.lock -o requirements-dev.lock
 ```
 
 ### Docker

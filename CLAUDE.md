@@ -71,8 +71,8 @@ These guide every design and implementation decision:
 ```bash
 # Set up (uv recommended)
 uv venv .venv --python 3.12
-uv pip install --python .venv -r requirements.lock --require-hashes
-#   or: pip install --require-hashes -r requirements.lock
+uv pip install --python .venv --require-hashes -r requirements.lock -r requirements-dev.lock
+#   or: pip install --require-hashes -r requirements.lock -r requirements-dev.lock
 
 # Web UI: teachers double-click run.bat / run.sh. By hand (needs config.yaml):
 python -c "import yaml; from src.web.app import create_app; create_app(yaml.safe_load(open('config.yaml'))).run(host='127.0.0.1', port=5000)"
@@ -85,6 +85,9 @@ python main.py privacy-check --text "Some text to check"
 # Tests
 .venv/Scripts/python -m pytest -q          # Windows
 .venv/bin/python -m pytest -q              # macOS/Linux
+
+# Lint, format, type check (all run in CI; see docs/adr/0011-modernize-tooling.md)
+ruff check . && ruff format --check . && mypy
 ```
 
 ## Project Structure
@@ -228,7 +231,7 @@ If the change is meant to move the scores, refresh the baseline in the same PR (
 - **One feature per branch**, opened as a pull request against `main`. Small fixes may go straight to a branch and PR too; don't commit directly to `main`.
 - **Commit messages**: imperative mood, with a body explaining why.
 - **Co-authoring trailer** for commits made with Claude Code: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
-- **Remote**: public repo `Robyn-Collie/QuizWeaver` on GitHub. CI (`.github/workflows/ci.yml`) runs ruff and the test suite on 3.10 and 3.12; `security.yml` runs bandit and pip-audit.
+- **Remote**: public repo `Robyn-Collie/QuizWeaver` on GitHub. CI (`.github/workflows/ci.yml`) runs ruff (lint + format check), mypy (strict, scoped in `pyproject.toml`) and the test suite on 3.10 and 3.12; `security.yml` runs bandit and pip-audit.
 - **Public repo**: never put personal details, employers or real student data in code, docs, commits or PRs.
 
 ## Documentation
