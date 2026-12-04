@@ -9,13 +9,6 @@ configuration format. Such changes are listed under **Changed** or **Removed** w
 
 ## [Unreleased]
 
-### Changed
-
-- Modernized developer tooling (#59, ADR 0011): ruff targets Python 3.10 with a wider rule set,
-  `mypy --strict` runs in CI on the service layer, model gateway, privacy guard and MCP server, and
-  development tools are pinned with hashes in `requirements-dev.lock`. This also fixes the lint
-  errors that made CI's `lint` job fail on `main`.
-
 ## [0.13.0] - 2026-12-04
 
 Every language-model request now passes a deterministic privacy guard and a policy-routed gateway.
@@ -69,6 +62,10 @@ through it.
 
 ### Changed
 
+- Modernized developer tooling (#59, ADR 0011): ruff targets Python 3.10 with a wider rule set,
+  `mypy --strict` runs in CI on the service layer, model gateway, privacy guard and MCP server, and
+  development tools are pinned with hashes in `requirements-dev.lock`. This also fixes the lint
+  errors that made CI's `lint` job fail on `main`.
 - Every model call goes through `get_provider(config, task=...)` and the guarded
   `LLMProvider.generate()`. Policy tests fail CI on any bypass.
 - Class sections have an owner (`classes.owner_id`; empty means shared). Web pages that take a
