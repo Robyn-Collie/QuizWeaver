@@ -19,13 +19,17 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM"]
 ignore = ["E501", "SIM105", "SIM115"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["E501", "B007", "B011", "B017", "B904", "E722", "E741", "F841", "SIM117", "SIM221"]
-"migrations/*" = ["E501"]
-"demo_data/*" = ["E402", "F841"]
-"src/llm_provider.py" = ["F401", "SIM102"]  # Import-for-availability pattern; nested if is clearer
+# Tests deliberately do things production code should not: unused loop
+# variables and results kept for readability (B007, F841), bare excepts and
+# broad pytest.raises(Exception) when asserting "anything but success"
+# (E722, B017), re-raises without `from` in helpers (B904), short names in
+# fixtures (E741) and nested `with patch(...)` blocks that read better than
+# one long line (SIM117).
+"tests/*" = ["B007", "B017", "B904", "E722", "E741", "F841", "SIM117"]
+"demo_data/*" = ["E402", "F841"]  # Scripts set sys.path before importing src
+"src/llm_provider.py" = ["SIM102"]  # Nested if mirrors the provider decision table
 "src/migrations.py" = ["SIM108"]
 "src/export.py" = ["B007"]  # Loop variable intentionally unused (ranking)
-"src/web/routes.py" = ["E741"]  # Short var name in list comprehension
 
 [tool.ruff.format]
 quote-style = "double"
