@@ -110,6 +110,8 @@ CLI tests as the safety net, and only then add the API endpoint and MCP tool for
   now patch the generator and export modules the services call; their assertions are unchanged.
   `question_regenerator.regenerate_question` now lets `ProviderError` through, so policy and budget
   refusals reach the teacher instead of a generic failure.
+- **Research export (2026-12):** `research.py` (`research_summary`, `export_research`) is built as
+  planned: read-only, no model call, aggregate-only with a minimum group size. See ADR 0009.
 - **Not yet moved:** variants, rubrics, study materials, lesson plans, exit tickets, reteach,
   analytics. Their URLs are protected by the ownership hook, but their list pages still read the
   database directly. Each moves into a service when the MCP server or API needs it.

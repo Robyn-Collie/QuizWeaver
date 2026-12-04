@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Research Export - QuizWeaver{% endblock %}
+
+{% block content %}
+<h1>Research Export</h1>
+
+<div class="glass-box-subsection">
+    <p>This export is for sharing patterns with a researcher without sharing anyone's records. It holds aggregates only: how many questions sit at each standard, Bloom's level, DOK level and question type, and student-weighted average scores by standard, score band and class section. Nothing is sent anywhere; you download a zip and decide who gets it.</p>
+    <ul>
+        <li>No names, usernames, ids, question text, topics, notes or dates. Time appears only as week numbers.</li>
+        <li>Class sections are shown as "Section 1", "Section 2"... in a new random order each time.</li>
+        <li>Any group smaller than the minimum group size is combined into "Other" or hidden, and enough other groups are hidden with it that it cannot be worked out by subtracting from the total.</li>
+        <li>The zip includes <code>manifest.json</code>, which records the settings and how many cells were hidden.</li>
+        <li>No language model is used.</li>
+    </ul>
+    <p>It covers the classes you can see in QuizWeaver: your own and any shared classes.</p>
+</div>
+
+<form method="GET" action="/settings/research" class="form">
+    <div class="form-group">
+        <label for="min_group_size">Minimum group size <span class="help-tip" data-tip="Groups smaller than this are hidden. It starts at {{ default_min }} and can only be raised.">?</span></label>
+        <input type="number" id="min_group_size" name="min_group_size" min="{{ default_min }}" max="1000" value="{{ export.manifest.min_group_size if export else (min_group_size or default_min) }}"/>
+    </div>
+    <div class="form-actions">
+        <button type="submit" class="btn btn-secondary">Update Preview</button>
+    </div>
+</form>
+
+{% if error %}
+<div class="flash flash-error" role="alert">{{ error }}</div>
+{% endif %}
+
+{% if export %}
+<div class="form-actions">
+    <a class="btn btn-primary" href="/settings/research/download?format=csv&amp;min_group_size={{ export.manifest.min_group_size }}">Download CSV (zip)</a>
+    <a class="btn btn-secondary" href="/settings/research/download?format=json&amp;min_group_size={{ export.manifest.min_group_size }}">Download JSON (zip)</a>
+</div>
+
+<p>{{ export.manifest.class_sections }} class section(s){% if export.manifest.period_first_week %}, scores from {{ export.manifest.period_first_week }} to {{ export.manifest.period_last_week }}{% endif %}.</p>
+
+{% for table in export.tables %}
+<h2>{{ table.description }}</h2>
+<table class="data-table" id="research-{{ table.name }}">
+    <thead>
+        <tr><th>Group</th><th>n</th><th>Percent</th>{% if table.unit == 'students' %}<th>Mean score</th>{% endif %}</tr>
+    </thead>
+    <tbody>
+        {% for row in table.rows %}
+        <tr>
+            <td>{{ row.group }}</td>
+            {% if row.suppressed %}
+            <td colspan="{{ 3 if table.unit == 'students' else 2 }}"><em>hidden (small group)</em></td>
+            {% else %}
+            <td>{{ row.n }}</td>
+            <td>{{ row.percent }}%</td>
+            {% if table.unit == 'students' %}<td>{{ row.mean_score }}</td>{% endif %}
+            {% endif %}
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endfor %}
+{% endif %}
+{% endblock %}

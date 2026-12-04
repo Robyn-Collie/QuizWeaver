@@ -538,6 +538,14 @@ class TestServiceLayerSecurity:
     def test_api_tokens_page_requires_login(self, secure_app_with_user):
         assert secure_app_with_user.test_client().get("/settings/api-tokens").status_code == 303
 
+    @pytest.mark.parametrize("path", ["/settings/research", "/settings/research/download?format=csv"])
+    def test_research_export_requires_login(self, secure_app_with_user, path):
+        assert secure_app_with_user.test_client().get(path).status_code == 303
+
+    def test_research_export_leaves_out_other_teachers_class(self, csrf_client, two_teachers):
+        html = csrf_client.get("/settings/research").get_data(as_text=True)
+        assert "Other class" not in html and "Other quiz" not in html
+
     def test_api_tokens_post_requires_csrf(self, secure_app_with_user):
         client = secure_app_with_user.test_client()
         with client.session_transaction() as sess:
