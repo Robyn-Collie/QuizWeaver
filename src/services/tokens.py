@@ -15,6 +15,8 @@ import secrets
 from dataclasses import dataclass, field
 from typing import Literal
 
+from sqlalchemy.orm import Session
+
 from src.database import ApiToken, User
 from src.services.context import RequestContext
 from src.services.errors import ServiceError, invalid, not_found
@@ -167,11 +169,11 @@ class TokenIdentity:
 
     user_id: int
     username: str
-    scopes: frozenset
+    scopes: frozenset[str]
     token_id: int
 
 
-def authenticate(session, token: str | None) -> TokenIdentity | None:
+def authenticate(session: Session, token: str | None) -> TokenIdentity | None:
     """Return the identity for a valid, unrevoked token, or None.
 
     Not a service: it runs before there is a ``RequestContext``.

@@ -21,4 +21,4 @@ gtts==2.5.4
 mcp==2.3.0
 
 # Development tools (not required for production)
-# ruff - linter and formatter: pip install ruff
+# ruff, mypy and pytest-cov are pinned in requirements-dev.txt (hashed: requirements-dev.lock)

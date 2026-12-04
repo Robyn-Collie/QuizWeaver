@@ -7,7 +7,7 @@ real LLM API behavior without making external calls or incurring costs.
 
 import json
 import random
-from typing import Any, Dict, List
+from typing import Any
 
 # Sample topics for generating realistic content
 SCIENCE_TOPICS = [
@@ -26,7 +26,7 @@ SCIENCE_TOPICS = [
 ]
 
 
-def fill_template_context(template: str, context_keywords: List[str] = None) -> str:
+def fill_template_context(template: str, context_keywords: list[str] = None) -> str:
     """
     Fill template with context-aware keywords.
 
@@ -53,7 +53,7 @@ def fill_template_context(template: str, context_keywords: List[str] = None) -> 
     return result
 
 
-def get_analyst_response(prompt_parts: List[Any]) -> str:
+def get_analyst_response(prompt_parts: list[Any]) -> str:
     """
     Generate mock analyst response (style profile JSON).
 
@@ -87,7 +87,7 @@ BLOOMS_LEVEL_NAMES = ["Remember", "Understand", "Apply", "Analyze", "Evaluate", 
 DOK_LEVEL_NAMES = ["Recall", "Skill/Concept", "Strategic Thinking", "Extended Thinking"]
 
 
-def get_generator_response(prompt_parts: List[Any], context_keywords: List[str] = None) -> str:
+def get_generator_response(prompt_parts: list[Any], context_keywords: list[str] = None) -> str:
     """
     Generate mock generator response (quiz questions JSON array).
 
@@ -321,7 +321,7 @@ def get_generator_response(prompt_parts: List[Any], context_keywords: List[str] 
     return json.dumps(questions, indent=2)
 
 
-def get_critic_response(prompt_parts: List[Any], iteration: int = 1) -> str:
+def get_critic_response(prompt_parts: list[Any], iteration: int = 1) -> str:
     """Generate mock critic response (approval/feedback JSON).
 
     .. deprecated::
@@ -373,7 +373,7 @@ def get_critic_response(prompt_parts: List[Any], iteration: int = 1) -> str:
     return json.dumps(response, indent=2)
 
 
-def get_study_material_response(prompt_parts: List[Any], material_type: str, context_keywords: List[str] = None) -> str:
+def get_study_material_response(prompt_parts: list[Any], material_type: str, context_keywords: list[str] = None) -> str:
     """
     Generate mock study material response based on material type.
 
@@ -576,7 +576,7 @@ def get_study_material_response(prompt_parts: List[Any], material_type: str, con
     return json.dumps(items, indent=2)
 
 
-def get_variant_response(questions_data: List[Dict], reading_level: str, context_keywords: List[str] = None) -> str:
+def get_variant_response(questions_data: list[dict], reading_level: str, context_keywords: list[str] = None) -> str:
     """Generate mock variant response by modifying question text for reading level.
 
     Args:
@@ -635,7 +635,7 @@ def get_variant_response(questions_data: List[Dict], reading_level: str, context
 
 
 def get_rubric_response(
-    questions_data: List[Dict], style_profile: Dict = None, context_keywords: List[str] = None
+    questions_data: list[dict], style_profile: dict = None, context_keywords: list[str] = None
 ) -> str:
     """Generate mock rubric response with criteria and proficiency levels.
 
@@ -783,7 +783,7 @@ def get_rubric_response(
     return json.dumps(criteria, indent=2)
 
 
-def get_reteach_response(gap_data: List[Dict], focus_topics: List[str] = None, max_suggestions: int = 5) -> str:
+def get_reteach_response(gap_data: list[dict], focus_topics: list[str] = None, max_suggestions: int = 5) -> str:
     """Generate mock re-teach suggestion response.
 
     Args:
@@ -852,10 +852,10 @@ def get_reteach_response(gap_data: List[Dict], focus_topics: List[str] = None, m
 
 
 def get_lesson_plan_response(
-    topics: List[str] = None,
-    standards: List[str] = None,
+    topics: list[str] = None,
+    standards: list[str] = None,
     duration_minutes: int = 50,
-    context_keywords: List[str] = None,
+    context_keywords: list[str] = None,
 ) -> str:
     """Generate mock lesson plan response with all required sections.
 
@@ -948,7 +948,7 @@ def get_lesson_plan_response(
     return json.dumps(plan, indent=2)
 
 
-def get_exit_ticket_response(num_questions: int = 3, context_keywords: List[str] = None) -> str:
+def get_exit_ticket_response(num_questions: int = 3, context_keywords: list[str] = None) -> str:
     """Generate mock exit ticket response (1-5 simple questions).
 
     Args:
@@ -1007,7 +1007,7 @@ def get_exit_ticket_response(num_questions: int = 3, context_keywords: List[str]
     return json.dumps(questions, indent=2)
 
 
-def _get_structured_critic_response(prompt_parts: List[Any]) -> str:
+def _get_structured_critic_response(prompt_parts: list[Any]) -> str:
     """Return a structured per-question critic response in the new JSON format.
 
     Uses a deterministic hash of the prompt to decide per-question verdicts,
@@ -1064,7 +1064,7 @@ def _get_structured_critic_response(prompt_parts: List[Any]) -> str:
     return json.dumps(response, indent=2)
 
 
-def get_mock_response(prompt_parts: List[Any], json_mode: bool = False, agent_type: str = "generator") -> str:
+def get_mock_response(prompt_parts: list[Any], json_mode: bool = False, agent_type: str = "generator") -> str:
     """
     Main entry point for getting mock responses.
 

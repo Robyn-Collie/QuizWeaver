@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 from src.cognitive_frameworks import BLOOMS_LEVELS, DOK_LEVELS
 from src.deterministic_layers import estimate_text_complexity, get_lexile_band
@@ -67,7 +68,7 @@ class ReadabilityResult:
     target_label: str | None = None
 
 
-def _level_of(data: dict, levels: list[dict], framework: str) -> int | None:
+def _level_of(data: dict[str, Any], levels: list[dict[str, Any]], framework: str) -> int | None:
     """The question's level number in *framework*, or None."""
     if (data.get("cognitive_framework") or "").lower() != framework:
         return None
@@ -80,12 +81,12 @@ def _level_of(data: dict, levels: list[dict], framework: str) -> int | None:
         name = str(data.get("cognitive_level") or "").strip().lower()
         for lvl in levels:
             if lvl["name"].lower() == name:
-                return lvl["number"]
+                return int(lvl["number"])
         return None
     return number if any(lvl["number"] == number for lvl in levels) else None
 
 
-def _counts(datas: list[dict], levels: list[dict], framework: str) -> tuple[list[LevelCount], int]:
+def _counts(datas: list[dict[str, Any]], levels: list[dict[str, Any]], framework: str) -> tuple[list[LevelCount], int]:
     tally = {lvl["number"]: 0 for lvl in levels}
     classified = 0
     for data in datas:

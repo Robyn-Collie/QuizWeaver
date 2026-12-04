@@ -13,12 +13,12 @@ One function per capability, shared by the web UI, the CLI, the REST API
 
 from src.services.context import RequestContext
 from src.services.errors import ServiceError
-from src.services.registry import READS, SERVICES, WRITES, service
+from src.services.registry import READS, SERVICES, WRITES, ServiceInfo, service
 
 __all__ = ["READS", "SERVICES", "WRITES", "RequestContext", "ServiceError", "service", "load_all"]
 
 
-def load_all():
+def load_all() -> dict[str, ServiceInfo]:
     """Import every service module so ``SERVICES`` is complete."""
     from src.services import analysis, classes, privacy, question_bank, quizzes, research, standards, tokens  # noqa: F401
 

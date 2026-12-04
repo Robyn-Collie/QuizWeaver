@@ -1,0 +1,9 @@
+# Development tools: linter/formatter, type checker and coverage (not needed to run QuizWeaver).
+# Install together with the app lock (docs/adr/0011-modernize-tooling.md):
+#   uv pip install --require-hashes -r requirements.lock -r requirements-dev.lock
+# Regenerate the dev lock after editing this file:
+#   uv pip compile requirements-dev.txt --universal --generate-hashes --python-version 3.10 -c requirements.lock -o requirements-dev.lock
+ruff==0.17.6
+mypy==2.4.1
+types-PyYAML==6.0.12.20261113
+pytest-cov==7.1.0

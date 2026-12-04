@@ -37,9 +37,7 @@ def export_pacing_csv(guide, units) -> str:
     writer = csv.writer(output)
 
     # Header row
-    writer.writerow(
-        ["Unit", "Title", "Weeks", "Standards", "Topics", "Assessment", "Notes"]
-    )
+    writer.writerow(["Unit", "Title", "Weeks", "Standards", "Topics", "Assessment", "Notes"])
 
     for unit in units:
         standards = parse_json_field(unit.standards, fallback=[])

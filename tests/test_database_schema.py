@@ -23,7 +23,7 @@ def test_migration_on_clean_db():
     try:
         # Run migrations
         success = run_migrations(test_db, verbose=False)
-        assert success or not success, "Migrations should run (or skip if not needed)"
+        assert success is True, "Migrations should succeed on a clean database"
 
         # Initialize with SQLAlchemy
         engine = get_engine(test_db)

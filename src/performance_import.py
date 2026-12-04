@@ -11,7 +11,6 @@ import io
 import json
 import logging
 from datetime import date, datetime
-from typing import Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session
 
@@ -35,7 +34,7 @@ def get_sample_csv() -> str:
     return "\n".join(lines) + "\n"
 
 
-def validate_csv_row(row: Dict[str, str], row_num: int) -> Tuple[Optional[Dict], Optional[str]]:
+def validate_csv_row(row: dict[str, str], row_num: int) -> tuple[dict | None, str | None]:
     """Validate and normalize a single CSV row.
 
     Args:
@@ -113,7 +112,7 @@ def validate_csv_row(row: Dict[str, str], row_num: int) -> Tuple[Optional[Dict],
     }, None
 
 
-def parse_performance_csv(csv_text: str) -> Tuple[List[Dict], List[str]]:
+def parse_performance_csv(csv_text: str) -> tuple[list[dict], list[str]]:
     """Parse a CSV string into validated performance rows.
 
     Args:
@@ -157,8 +156,8 @@ def import_csv_data(
     session: Session,
     class_id: int,
     csv_text: str,
-    quiz_id: Optional[int] = None,
-) -> Tuple[int, List[str]]:
+    quiz_id: int | None = None,
+) -> tuple[int, list[str]]:
     """Parse CSV and write performance records to the database.
 
     Args:
@@ -199,9 +198,9 @@ def import_quiz_scores(
     session: Session,
     class_id: int,
     quiz_id: int,
-    question_scores: Dict[int, float],
+    question_scores: dict[int, float],
     sample_size: int = 0,
-    score_date: Optional[date] = None,
+    score_date: date | None = None,
 ) -> int:
     """Import per-question class averages as performance records.
 
@@ -225,8 +224,8 @@ def import_quiz_scores(
     score_date = score_date or date.today()
 
     # Load questions and group scores by topic
-    topic_scores: Dict[str, List[float]] = {}
-    topic_standards: Dict[str, Optional[str]] = {}
+    topic_scores: dict[str, list[float]] = {}
+    topic_standards: dict[str, str | None] = {}
 
     for qid, score_pct in question_scores.items():
         question = session.query(Question).filter_by(id=qid).first()

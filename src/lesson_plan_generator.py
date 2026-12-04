@@ -8,7 +8,6 @@ using the LLM pipeline. Uses MockLLMProvider by default for zero-cost developmen
 import copy
 import json
 import logging
-from typing import List, Optional
 
 from sqlalchemy.orm import Session
 
@@ -120,13 +119,13 @@ def generate_lesson_plan(
     session: Session,
     class_id: int,
     config: dict,
-    topics: Optional[List[str]] = None,
-    standards: Optional[List[str]] = None,
+    topics: list[str] | None = None,
+    standards: list[str] | None = None,
     duration_minutes: int = 50,
-    grade_level: Optional[str] = None,
-    provider_name: Optional[str] = None,
-    context_pack_id: Optional[int] = None,
-) -> Optional[LessonPlan]:
+    grade_level: str | None = None,
+    provider_name: str | None = None,
+    context_pack_id: int | None = None,
+) -> LessonPlan | None:
     """Generate a standards-aligned lesson plan.
 
     Args:

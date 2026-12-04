@@ -233,10 +233,7 @@ def run_migrations(db_path, migrations_dir="migrations", verbose=True):
     # Schema creation is handled by Base.metadata.create_all() in init_db().
     if dialect != "sqlite":
         if verbose:
-            print(
-                f"[OK] Database dialect is {dialect}; "
-                "raw SQL migrations skipped (ORM handles schema)"
-            )
+            print(f"[OK] Database dialect is {dialect}; raw SQL migrations skipped (ORM handles schema)")
         return False
 
     if not check_if_migration_needed(db_path):
@@ -372,9 +369,7 @@ def _create_default_class_via_orm():
             session.commit()
 
         # Update any null class_id references
-        session.query(Quiz).filter(Quiz.class_id.is_(None)).update(
-            {"class_id": 1}, synchronize_session="fetch"
-        )
+        session.query(Quiz).filter(Quiz.class_id.is_(None)).update({"class_id": 1}, synchronize_session="fetch")
         session.commit()
         session.close()
         engine.dispose()

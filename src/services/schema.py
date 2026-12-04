@@ -16,14 +16,18 @@ import datetime as _dt
 import math
 import types
 import typing
-from typing import Any, Literal, Union
+from collections.abc import Mapping
+from typing import Any, Literal, TypeVar, Union
 
 from src.services.errors import invalid
 
 _CONSTRAINTS = ("minimum", "maximum", "min_length", "max_length", "max_items")
 
+JsonObject = dict[str, Any]
+T = TypeVar("T")
 
-def meta(description: str = "", **constraints) -> dict:
+
+def meta(description: str = "", **constraints: Any) -> JsonObject:
     """Field metadata: a description plus optional JSON Schema constraints."""
     unknown = set(constraints) - set(_CONSTRAINTS)
     if unknown:
@@ -31,27 +35,30 @@ def meta(description: str = "", **constraints) -> dict:
     return {"description": description, **constraints}
 
 
-def _hints(cls) -> dict:
+def _hints(cls: type) -> dict[str, Any]:
     return typing.get_type_hints(cls)
 
 
-def _is_optional(tp) -> tuple[bool, Any]:
+def _fields(cls: type) -> tuple[dataclasses.Field[Any], ...]:
+    return dataclasses.fields(cls)
+
+
+def _is_optional(tp: Any) -> tuple[bool, Any]:
     origin = typing.get_origin(tp)
     if origin is Union or (hasattr(types, "UnionType") and origin is types.UnionType):
         args = [a for a in typing.get_args(tp) if a is not type(None)]
         if len(args) != len(typing.get_args(tp)):
-            return True, args[0] if len(args) == 1 else Union[tuple(args)]
+            return True, args[0] if len(args) == 1 else Union[tuple(args)]  # noqa: UP007 -- built at runtime from a tuple; X | Y needs two operands
     return False, tp
 
 
 # --- JSON Schema ------------------------------------------------------------------
 
 
-def _type_schema(tp, components: dict) -> dict:
+def _type_schema(tp: Any, components: JsonObject) -> JsonObject:
     optional, inner = _is_optional(tp)
     if optional:
-        schema = _type_schema(inner, components)
-        return {"anyOf": [schema, {"type": "null"}]}
+        return {"anyOf": [_type_schema(inner, components), {"type": "null"}]}
     origin = typing.get_origin(tp)
     if tp is str:
         return {"type": "string"}
@@ -76,20 +83,20 @@ def _type_schema(tp, components: dict) -> dict:
     if origin is dict or tp is dict:
         args = typing.get_args(tp)
         value = args[1] if len(args) == 2 else Any
-        schema: dict = {"type": "object"}
+        schema: JsonObject = {"type": "object"}
         value_schema = _type_schema(value, components)
         if value_schema:
             schema["additionalProperties"] = value_schema
         return schema
-    if dataclasses.is_dataclass(tp):
+    if dataclasses.is_dataclass(tp) and isinstance(tp, type):
         add_component(tp, components)
         return {"$ref": f"#/components/schemas/{tp.__name__}"}
     raise TypeError(f"No JSON Schema mapping for {tp!r}")
 
 
-def _field_schema(f: dataclasses.Field, tp, components: dict) -> dict:
+def _field_schema(f: dataclasses.Field[Any], tp: Any, components: JsonObject) -> JsonObject:
     schema = _type_schema(tp, components)
-    md = f.metadata or {}
+    md: Mapping[str, Any] = f.metadata or {}
     target = schema["anyOf"][0] if "anyOf" in schema else schema
     for key, json_key in (
         ("minimum", "minimum"),
@@ -104,23 +111,24 @@ def _field_schema(f: dataclasses.Field, tp, components: dict) -> dict:
         schema["description"] = md["description"]
     if f.default is not dataclasses.MISSING and isinstance(f.default, (str, int, float, bool, type(None))):
         schema["default"] = f.default
-    elif f.default_factory is not dataclasses.MISSING:  # type: ignore[misc]
-        schema["default"] = f.default_factory()  # type: ignore[misc]
+    elif f.default_factory is not dataclasses.MISSING:
+        schema["default"] = f.default_factory()
     return schema
 
 
-def add_component(cls, components: dict) -> None:
+def add_component(cls: type, components: JsonObject) -> None:
     name = cls.__name__
     if name in components:
         return
     components[name] = {}  # placeholder stops recursion
     hints = _hints(cls)
-    props, required = {}, []
+    props: JsonObject = {}
+    required: list[str] = []
     for f in dataclasses.fields(cls):
         props[f.name] = _field_schema(f, hints[f.name], components)
-        if f.default is dataclasses.MISSING and f.default_factory is dataclasses.MISSING:  # type: ignore[misc]
+        if f.default is dataclasses.MISSING and f.default_factory is dataclasses.MISSING:
             required.append(f.name)
-    schema: dict = {"type": "object", "properties": props, "additionalProperties": False}
+    schema: JsonObject = {"type": "object", "properties": props, "additionalProperties": False}
     if required:
         schema["required"] = required
     doc = (cls.__doc__ or "").strip()
@@ -129,22 +137,23 @@ def add_component(cls, components: dict) -> None:
     components[name] = schema
 
 
-def json_schema(cls) -> dict:
+def json_schema(cls: type) -> JsonObject:
     """JSON Schema for one dataclass, with nested dataclasses under ``$defs``."""
     import json
 
-    components: dict = {}
+    components: JsonObject = {}
     add_component(cls, components)
     root = dict(components.pop(cls.__name__))
     if components:
         root["$defs"] = components
-    return json.loads(json.dumps(root).replace("#/components/schemas/", "#/$defs/"))
+    rewritten: JsonObject = json.loads(json.dumps(root).replace("#/components/schemas/", "#/$defs/"))
+    return rewritten
 
 
 # --- Parsing ----------------------------------------------------------------------
 
 
-def _coerce(value, tp, path: str):
+def _coerce(value: Any, tp: Any, path: str) -> Any:
     optional, inner = _is_optional(tp)
     if value is None:
         if optional:
@@ -186,12 +195,12 @@ def _coerce(value, tp, path: str):
         args = typing.get_args(tp)
         vt = args[1] if len(args) == 2 else Any
         return {str(k): _coerce(v, vt, f"{path}.{k}") for k, v in value.items()}
-    if dataclasses.is_dataclass(tp):
+    if dataclasses.is_dataclass(tp) and isinstance(tp, type):
         return from_dict(tp, value, path)
     raise invalid(f"'{path}' has an unsupported type.")
 
 
-def _check_constraints(value, md: dict, path: str) -> None:
+def _check_constraints(value: Any, md: Mapping[str, Any], path: str) -> None:
     if value is None:
         return
     if "minimum" in md and value < md["minimum"]:
@@ -206,7 +215,7 @@ def _check_constraints(value, md: dict, path: str) -> None:
         raise invalid(f"'{path}' may have at most {md['max_items']} items.")
 
 
-def from_dict(cls, data, path: str = "body"):
+def from_dict(cls: type[T], data: Any, path: str = "body") -> T:
     """Build ``cls`` from untrusted JSON-like data, or raise ``ServiceError(invalid_request)``.
 
     Unknown fields are refused so a typo is not silently ignored.
@@ -214,15 +223,15 @@ def from_dict(cls, data, path: str = "body"):
     if not isinstance(data, dict):
         raise invalid(f"'{path}' must be a JSON object.")
     hints = _hints(cls)
-    names = {f.name for f in dataclasses.fields(cls)}
+    names = {f.name for f in _fields(cls)}
     unknown = sorted(set(data) - names)
     if unknown:
         raise invalid(f"Unknown field(s) in {path}: {', '.join(unknown)}.")
-    kwargs = {}
-    for f in dataclasses.fields(cls):
+    kwargs: dict[str, Any] = {}
+    for f in _fields(cls):
         fpath = f.name if path == "body" else f"{path}.{f.name}"
         if f.name not in data:
-            if f.default is dataclasses.MISSING and f.default_factory is dataclasses.MISSING:  # type: ignore[misc]
+            if f.default is dataclasses.MISSING and f.default_factory is dataclasses.MISSING:
                 raise invalid(f"'{fpath}' is required.")
             continue
         value = _coerce(data[f.name], hints[f.name], fpath)
@@ -234,7 +243,7 @@ def from_dict(cls, data, path: str = "body"):
 # --- Output -----------------------------------------------------------------------
 
 
-def to_jsonable(obj):
+def to_jsonable(obj: Any) -> Any:
     """Plain JSON data from a result dataclass (datetimes become ISO 8601 text)."""
     if dataclasses.is_dataclass(obj) and not isinstance(obj, type):
         return {f.name: to_jsonable(getattr(obj, f.name)) for f in dataclasses.fields(obj)}

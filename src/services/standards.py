@@ -60,7 +60,7 @@ class StandardLookupRequest:
     code: str = field(metadata=meta(min_length=1, max_length=100))
 
 
-def _list(raw) -> list[str]:
+def _list(raw: str | None) -> list[str]:
     if not raw:
         return []
     try:

@@ -9,7 +9,6 @@ Uses MockLLMProvider by default for zero-cost development.
 import copy
 import json
 import logging
-from typing import Optional
 
 from sqlalchemy.orm import Session
 
@@ -90,9 +89,9 @@ def generate_variant(
     quiz_id: int,
     reading_level: str,
     config: dict,
-    title: Optional[str] = None,
-    provider_name: Optional[str] = None,
-) -> Optional[Quiz]:
+    title: str | None = None,
+    provider_name: str | None = None,
+) -> Quiz | None:
     """Generate a reading-level variant of an existing quiz.
 
     Args:

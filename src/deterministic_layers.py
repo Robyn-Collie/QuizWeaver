@@ -12,7 +12,6 @@ Includes:
 """
 
 import re
-from typing import Dict, List, Optional
 
 # --- Lexile / Reading Complexity Bands ---
 
@@ -31,7 +30,7 @@ LEXILE_BANDS = {
 }
 
 
-def get_lexile_band(grade_level: str) -> Optional[Dict]:
+def get_lexile_band(grade_level: str) -> dict | None:
     """Return Lexile range for a grade level.
 
     Args:
@@ -49,7 +48,7 @@ def get_lexile_band(grade_level: str) -> Optional[Dict]:
     return LEXILE_BANDS.get(grade)
 
 
-def get_all_lexile_bands() -> Dict[str, Dict]:
+def get_all_lexile_bands() -> dict[str, dict]:
     """Return all Lexile bands.
 
     Returns:
@@ -107,7 +106,7 @@ def _count_syllables(word: str) -> int:
     return max(1, count)
 
 
-def _split_sentences(text: str) -> List[str]:
+def _split_sentences(text: str) -> list[str]:
     """Split text into sentences.
 
     Args:
@@ -121,7 +120,7 @@ def _split_sentences(text: str) -> List[str]:
     return [s.strip() for s in sentences if s.strip()]
 
 
-def _split_words(text: str) -> List[str]:
+def _split_words(text: str) -> list[str]:
     """Split text into words.
 
     Args:
@@ -133,7 +132,7 @@ def _split_words(text: str) -> List[str]:
     return [w for w in re.findall(r"[a-zA-Z']+", text) if w]
 
 
-def estimate_text_complexity(text: str) -> Dict:
+def estimate_text_complexity(text: str) -> dict:
     """Estimate reading complexity using Flesch-Kincaid Grade Level formula.
 
     This is a DETERMINISTIC calculation -- pure math, no AI involved.
@@ -278,7 +277,7 @@ BLUEPRINT_TEMPLATES = {
 }
 
 
-def get_blueprint(name: str) -> Optional[Dict]:
+def get_blueprint(name: str) -> dict | None:
     """Return an assessment blueprint template by name.
 
     Args:
@@ -290,7 +289,7 @@ def get_blueprint(name: str) -> Optional[Dict]:
     return BLUEPRINT_TEMPLATES.get(name)
 
 
-def get_available_blueprints() -> List[Dict]:
+def get_available_blueprints() -> list[dict]:
     """Return all available blueprint templates.
 
     Returns:
@@ -309,7 +308,7 @@ def get_available_blueprints() -> List[Dict]:
     return result
 
 
-def apply_blueprint_to_config(blueprint_name: str, question_count: int) -> Dict[str, int]:
+def apply_blueprint_to_config(blueprint_name: str, question_count: int) -> dict[str, int]:
     """Convert a blueprint to actual question count per cognitive level.
 
     Uses the blueprint's percentage distribution and the total question count

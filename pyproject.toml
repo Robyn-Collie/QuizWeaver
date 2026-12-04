@@ -6,24 +6,67 @@ requires-python = ">=3.10"
 license = {text = "MIT"}
 
 [tool.ruff]
-target-version = "py39"
+target-version = "py310"
 line-length = 120
 
 [tool.ruff.lint]
+# E/W pycodestyle, F pyflakes, I isort, UP pyupgrade (to the py310 target),
+# B bugbear, SIM simplify. E501 is left to the formatter (some long strings
+# and URLs cannot wrap); SIM105 (contextlib.suppress) and SIM115 (open
+# without a context manager, used for files handed to other code) are
+# style preferences this codebase does not follow.
 select = ["E", "F", "W", "I", "UP", "B", "SIM"]
-ignore = ["E501", "UP006", "UP035", "SIM105", "SIM115"]
+ignore = ["E501", "SIM105", "SIM115"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["E501", "B007", "B011", "B017", "B904", "E722", "E741", "F841", "SIM117", "SIM221"]
-"migrations/*" = ["E501"]
-"demo_data/*" = ["E402", "F841"]
-"src/llm_provider.py" = ["F401", "SIM102"]  # Import-for-availability pattern; nested if is clearer
+# Tests deliberately do things production code should not: unused loop
+# variables and results kept for readability (B007, F841), bare excepts and
+# broad pytest.raises(Exception) when asserting "anything but success"
+# (E722, B017), re-raises without `from` in helpers (B904), short names in
+# fixtures (E741) and nested `with patch(...)` blocks that read better than
+# one long line (SIM117).
+"tests/*" = ["B007", "B017", "B904", "E722", "E741", "F841", "SIM117"]
+"demo_data/*" = ["E402", "F841"]  # Scripts set sys.path before importing src
+"src/llm_provider.py" = ["SIM102"]  # Nested if mirrors the provider decision table
 "src/migrations.py" = ["SIM108"]
 "src/export.py" = ["B007"]  # Loop variable intentionally unused (ranking)
-"src/web/routes.py" = ["E741"]  # Short var name in list comprehension
 
 [tool.ruff.format]
 quote-style = "double"
+
+[tool.mypy]
+# Type checking starts with the code other front ends depend on: the service
+# layer, the model gateway, the privacy guard and the MCP server. These are
+# checked with --strict. Widen `files` as more modules get annotations
+# (docs/adr/0011-modernize-tooling.md).
+python_version = "3.10"
+files = [
+  "src/services",
+  "src/model_gateway.py",
+  "src/privacy_guard.py",
+  "src/privacy_terms.py",
+  "src/mcp_server.py",
+]
+strict = true
+warn_unreachable = true
+# Imported modules outside `files` are analysed for their types, but their
+# own errors are not reported: they are not annotated yet.
+follow_imports = "silent"
+# Calls into these unannotated legacy helpers are allowed from strict code;
+# their results are Any until each module is annotated.
+untyped_calls_exclude = [
+  "src.export_utils",
+  "src.llm_provider",
+  "src.migrations",
+  "src.tts_generator",
+]
+
+# src/database.py uses pre-2.0 `Column(...)` declarations, so mypy types model
+# attributes as Column[...] rather than their values. Until the models move to
+# `Mapped[...]` (a schema-wide change of its own), treat them as Any.
+[[tool.mypy.overrides]]
+module = "src.database"
+follow_imports = "skip"
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "sdk/python/tests"]

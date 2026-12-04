@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import contextlib
+from collections.abc import Iterator
 from dataclasses import dataclass, field
-from typing import Any, Iterator
+from typing import Any
 
 SOURCES = ("web", "cli", "api", "mcp")
 
@@ -27,11 +28,11 @@ class RequestContext:
 
     teacher_id: int | None
     session: Any
-    config: dict
+    config: dict[str, Any]
     source: str = "web"
-    scopes: frozenset = field(default_factory=lambda: frozenset({"read", "write"}))
+    scopes: frozenset[str] = field(default_factory=lambda: frozenset({"read", "write"}))
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if self.source not in SOURCES:
             raise ValueError(f"Unknown request source '{self.source}'. Use one of: {', '.join(SOURCES)}.")
         self.scopes = frozenset(self.scopes)

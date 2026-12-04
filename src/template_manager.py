@@ -11,7 +11,7 @@ excludes student performance data, class context, teacher identity, and timestam
 import json
 import logging
 from datetime import date
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 TEMPLATE_VERSION = "1.0"
 
 
-def export_quiz_template(session: Session, quiz_id: int) -> Optional[Dict[str, Any]]:
+def export_quiz_template(session: Session, quiz_id: int) -> dict[str, Any] | None:
     """Export a quiz as a shareable JSON template.
 
     Includes: question text, options, correct answer, cognitive level,
@@ -88,7 +88,7 @@ def export_quiz_template(session: Session, quiz_id: int) -> Optional[Dict[str, A
     return template
 
 
-def _build_template_question(q: Question, data: dict) -> Dict[str, Any]:
+def _build_template_question(q: Question, data: dict) -> dict[str, Any]:
     """Build a single template question dict from a Question ORM object."""
     q_type = q.question_type or data.get("type", "mc")
 
@@ -169,7 +169,7 @@ def _resolve_answer(data: dict, options: list) -> str:
     return ""
 
 
-def _resolve_template_matches(data: dict) -> List[Dict[str, str]]:
+def _resolve_template_matches(data: dict) -> list[dict[str, str]]:
     """Resolve matching pairs for template."""
     matches = data.get("matches")
     if matches and isinstance(matches, list):
@@ -193,10 +193,10 @@ def _resolve_template_matches(data: dict) -> List[Dict[str, str]]:
 
 def import_quiz_template(
     session: Session,
-    template_data: Dict[str, Any],
+    template_data: dict[str, Any],
     class_id: int,
-    title: Optional[str] = None,
-) -> Optional[Quiz]:
+    title: str | None = None,
+) -> Quiz | None:
     """Import a JSON template to create a new quiz in a class.
 
     Creates a new Quiz with status='imported' and populates questions from
@@ -248,7 +248,7 @@ def import_quiz_template(
     return quiz
 
 
-def _create_question_from_template(tq: Dict[str, Any], quiz_id: int, sort_order: int) -> Question:
+def _create_question_from_template(tq: dict[str, Any], quiz_id: int, sort_order: int) -> Question:
     """Create a Question ORM object from a template question dict."""
     q_type = tq.get("question_type", "mc")
     text = tq.get("text", "")
@@ -310,7 +310,7 @@ def _create_question_from_template(tq: Dict[str, Any], quiz_id: int, sort_order:
     )
 
 
-def validate_template(template_data: Any) -> Tuple[bool, List[str]]:
+def validate_template(template_data: Any) -> tuple[bool, list[str]]:
     """Validate template JSON structure.
 
     Args:

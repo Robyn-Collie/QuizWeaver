@@ -8,7 +8,6 @@ Uses MockLLMProvider by default for zero-cost development.
 import copy
 import json
 import logging
-from typing import Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
@@ -18,7 +17,7 @@ from src.performance_analytics import compute_gap_analysis
 logger = logging.getLogger(__name__)
 
 
-def _parse_suggestions(response_text: str) -> Optional[List[Dict]]:
+def _parse_suggestions(response_text: str) -> list[dict] | None:
     """Parse JSON response into list of suggestion dicts."""
     try:
         items = json.loads(response_text)
@@ -46,10 +45,10 @@ def generate_reteach_suggestions(
     session: Session,
     class_id: int,
     config: dict,
-    focus_topics: Optional[List[str]] = None,
+    focus_topics: list[str] | None = None,
     max_suggestions: int = 5,
-    provider_name: Optional[str] = None,
-) -> Optional[List[Dict]]:
+    provider_name: str | None = None,
+) -> list[dict] | None:
     """Generate re-teach suggestions based on gap analysis.
 
     Args:

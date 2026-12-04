@@ -54,9 +54,10 @@ import json
 import re
 import secrets
 import zipfile
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Literal
+from typing import Any, Literal
 
 from src.cognitive_frameworks import BLOOMS_LEVELS, DOK_LEVELS, QUESTION_TYPES
 from src.critic_validation import VALID_TYPES
@@ -236,7 +237,7 @@ class _Agg:
 
     __slots__ = ("count", "section_max", "wsum", "weight")
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.count = 0  # questions, or performance records
         self.section_max: dict[int, int] = {}  # class id -> largest sample size seen
         self.wsum = 0.0  # sum of score * sample size
@@ -307,7 +308,7 @@ def _small(agg: _Agg, unit: str, k: int) -> bool:
     return any(value < limits[key] for key, value in agg.eligibility(unit).items())
 
 
-def _union(cells: dict[str, _Agg], labels) -> _Agg:
+def _union(cells: dict[str, _Agg], labels: Iterable[str]) -> _Agg:
     union = _Agg()
     for label in labels:
         union.merge(cells[label])
@@ -317,8 +318,8 @@ def _union(cells: dict[str, _Agg], labels) -> _Agg:
 @dataclass
 class _Plan:
     whole: bool = False
-    bucket: frozenset = frozenset()  # categories combined into "Other"
-    hidden: frozenset = frozenset()  # named categories suppressed as complements
+    bucket: frozenset[str] = frozenset()  # categories combined into "Other"
+    hidden: frozenset[str] = frozenset()  # named categories suppressed as complements
     other_hidden: bool = False
 
 
@@ -397,7 +398,7 @@ def _protect(
     cells = {label: agg for label, agg in cells.items() if agg.count > 0}
     plan = _chained_plan(cells, unit, k)
 
-    def hidden_row(label):
+    def hidden_row(label: str) -> ResearchRow:
         return ResearchRow(group=label, n=None, percent=None, mean_score=None, suppressed=True)
 
     if plan.whole:
@@ -430,7 +431,7 @@ def _protect(
     return ResearchTable(name, description, unit, rows), stats
 
 
-def _sort_key(label: str):
+def _sort_key(label: str) -> tuple[str, int]:
     """Natural order: "Section 2" before "Section 10"; level order kept by a numeric prefix."""
     head, _, tail = label.rpartition(" ")
     return (head, int(tail)) if tail.isdigit() else (label, 0)
@@ -452,14 +453,14 @@ def _row(label: str, agg: _Agg, unit: str, total_share: int) -> ResearchRow:
 # --- Reading the database -------------------------------------------------------------
 
 
-def _iso_week(d) -> str:
+def _iso_week(d: date | datetime) -> str:
     if isinstance(d, datetime):
         d = d.date()
     year, week, _ = d.isocalendar()
     return f"{year}-W{week:02d}"
 
 
-def min_group_size_floor(config: dict | None) -> int:
+def min_group_size_floor(config: dict[str, Any] | None) -> int:
     """10, or the install's higher floor from ``research.min_group_size`` (never lower)."""
     floor = DEFAULT_MIN_GROUP_SIZE
     configured = ((config or {}).get("research") or {}).get("min_group_size")
@@ -487,21 +488,21 @@ def _min_group_size(ctx: RequestContext, requested: int | None) -> int:
 _CODE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 .:/()_-]{0,39}$")
 
 
-def _safe_code(code) -> bool:
+def _safe_code(code: object) -> bool:
     if not isinstance(code, str) or not _CODE_RE.match(code):
         return False
     lowered = code.lower()
     return lowered != TOTAL_LABEL.lower() and not lowered.startswith(("other", "section "))
 
 
-def _standard_label(raw, catalog: set[str]) -> str:
+def _standard_label(raw: object, catalog: set[str]) -> str:
     if not isinstance(raw, str) or not raw.strip():
         return NO_STANDARD
     code = raw.strip()
     return code if code in catalog else UNKNOWN_STANDARD
 
 
-def _question_standard(data: dict, catalog: set[str]) -> str:
+def _question_standard(data: dict[str, Any], catalog: set[str]) -> str:
     raw = data.get("standard")
     if not isinstance(raw, str) or not raw.strip():
         listed = data.get("standards")
@@ -513,14 +514,14 @@ def _question_standard(data: dict, catalog: set[str]) -> str:
     return _standard_label(raw, catalog)
 
 
-def _type_label(raw) -> str:
+def _type_label(raw: object) -> str:
     if not isinstance(raw, str) or not raw.strip():
         return UNTYPED
     value = raw.strip().lower()
     return value if value in KNOWN_TYPES else OTHER_TYPE
 
 
-def _level_label(data: dict, levels: list[dict], framework: str, untagged: str) -> str:
+def _level_label(data: dict[str, Any], levels: list[dict[str, Any]], framework: str, untagged: str) -> str:
     number = _level_of(data, levels, framework)
     if number is None:
         return untagged
@@ -658,7 +659,7 @@ def research_summary(ctx: RequestContext, req: ResearchExportRequest) -> Researc
     return build_research_export(ctx, req.min_group_size)
 
 
-def table_rows(export: ResearchExport) -> list[dict]:
+def table_rows(export: ResearchExport) -> list[dict[str, Any]]:
     """Flatten the tables into rows with exactly ``ROW_COLUMNS``."""
     rows = []
     for table in export.tables:

@@ -30,10 +30,13 @@ import os
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 import yaml
+
+if TYPE_CHECKING:
+    from sqlalchemy.engine import Engine
 
 # --- Policy levels ---------------------------------------------------------------
 
@@ -127,7 +130,7 @@ class Route:
     label: str = ""
     extra: dict[str, Any] = field(default_factory=dict)
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         validate_policy(self.policy)
         unknown = set(self.extra) - ALLOWED_ROUTE_SETTINGS
         if unknown:
@@ -214,7 +217,7 @@ def _route_from_dict(name: str, data: dict[str, Any]) -> Route:
     )
 
 
-def available_routes(config: dict | None) -> dict[str, Route]:
+def available_routes(config: dict[str, Any] | None) -> dict[str, Route]:
     """Named routes: tracked defaults first, then any in config.yaml."""
     routes: dict[str, Route] = {}
     for name, data in (load_route_file().get("routes") or {}).items():
@@ -224,7 +227,7 @@ def available_routes(config: dict | None) -> dict[str, Route]:
     return routes
 
 
-def legacy_route(config: dict | None, registry: dict[str, dict[str, Any]]) -> Route:
+def legacy_route(config: dict[str, Any] | None, registry: dict[str, dict[str, Any]]) -> Route:
     """Build a route from a legacy ``llm.provider`` setting."""
     llm = (config or {}).get("llm") or {}
     provider = llm.get("provider", "mock")
@@ -263,7 +266,7 @@ def legacy_route(config: dict | None, registry: dict[str, dict[str, Any]]) -> Ro
     )
 
 
-def required_policy(task: str, config: dict | None) -> str:
+def required_policy(task: str, config: dict[str, Any] | None) -> str:
     """The least private route *task* may use, after any stricter config override.
 
     An unknown task name is an error, not a default: a typo must never
@@ -276,7 +279,7 @@ def required_policy(task: str, config: dict | None) -> str:
     if override:
         validate_policy(override)
         if POLICY_RANK[override] > POLICY_RANK[base]:
-            return override  # tighter is allowed; looser is ignored
+            return str(override)  # tighter is allowed; looser is ignored
     return base
 
 
@@ -285,7 +288,7 @@ def required_policy(task: str, config: dict | None) -> str:
 _current_teacher: contextvars.ContextVar[int | None] = contextvars.ContextVar("quizweaver_teacher", default=None)
 
 
-def set_current_teacher(user_id: int | None) -> contextvars.Token:
+def set_current_teacher(user_id: int | None) -> contextvars.Token[int | None]:
     return _current_teacher.set(user_id)
 
 
@@ -296,7 +299,7 @@ def get_current_teacher() -> int | None:
 # --- Budgets -----------------------------------------------------------------------
 
 
-def monthly_cap(config: dict | None, teacher_id: int | None) -> float:
+def monthly_cap(config: dict[str, Any] | None, teacher_id: int | None) -> float:
     """The teacher's monthly cap in USD. 0 means no cap.
 
     Per-teacher caps live in ``gateway.teacher_caps`` (keyed by user id);
@@ -306,23 +309,24 @@ def monthly_cap(config: dict | None, teacher_id: int | None) -> float:
     gw = (config or {}).get("gateway") or {}
     caps = gw.get("teacher_caps") or {}
     if teacher_id is not None and (teacher_id in caps or str(teacher_id) in caps):
-        return float(caps.get(teacher_id, caps.get(str(teacher_id))))
+        return float(caps[teacher_id] if teacher_id in caps else caps[str(teacher_id)])
     if "default_monthly_cap_usd" in gw:
         return float(gw["default_monthly_cap_usd"])
     return float(((config or {}).get("llm") or {}).get("monthly_budget", 0) or 0)
 
 
-def _usage_engine(config: dict | None):
+def _usage_engine(config: dict[str, Any] | None) -> Engine | None:
     db_path = ((config or {}).get("paths") or {}).get("database_file")
     database_url = os.environ.get("DATABASE_URL")
     if not database_url and (not db_path or not os.path.exists(db_path)):
         return None
     from src.database import get_engine
 
-    return get_engine(db_path=db_path, url=database_url)
+    engine: Engine = get_engine(db_path=db_path, url=database_url)
+    return engine
 
 
-def month_spend(config: dict | None, teacher_id: int | None, now: datetime | None = None) -> float:
+def month_spend(config: dict[str, Any] | None, teacher_id: int | None, now: datetime | None = None) -> float:
     """Total recorded spend for *teacher_id* this calendar month (USD)."""
     from sqlalchemy import func
 
@@ -352,7 +356,9 @@ def _is_missing_table(exc: Exception) -> bool:
     return "no such table" in msg or ("relation" in msg and "does not exist" in msg)
 
 
-def check_budget(config: dict | None, route: Route, teacher_id: int | None, estimated_cost: float = 0.0) -> None:
+def check_budget(
+    config: dict[str, Any] | None, route: Route, teacher_id: int | None, estimated_cost: float = 0.0
+) -> None:
     """Raise BudgetExceededError if this request would reach or pass the teacher's cap.
 
     Fails closed: with a cap set but no usage ledger to check it against,
@@ -379,7 +385,7 @@ def check_budget(config: dict | None, route: Route, teacher_id: int | None, esti
 
 
 def record_usage(
-    config: dict | None,
+    config: dict[str, Any] | None,
     route: Route,
     task: str,
     teacher_id: int | None,
@@ -419,7 +425,7 @@ def record_usage(
         engine.dispose()
 
 
-def last_usage_id(config: dict | None) -> int | None:
+def last_usage_id(config: dict[str, Any] | None) -> int | None:
     """Id of the newest usage-ledger row, or None with no ledger (used to bracket a run)."""
     from sqlalchemy import func
 
@@ -441,7 +447,7 @@ def last_usage_id(config: dict | None) -> int | None:
 
 
 def usage_after(
-    config: dict | None, after_id: int, route_name: str, task: str, teacher_id: int | None
+    config: dict[str, Any] | None, after_id: int, route_name: str, task: str, teacher_id: int | None
 ) -> dict[str, Any] | None:
     """Totals of the ledger rows written after *after_id* for one route, task and teacher.
 
