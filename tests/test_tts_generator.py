@@ -18,7 +18,10 @@ from zipfile import ZipFile
 import pytest
 
 from src.database import Class, Question, Quiz
+from src.privacy_guard import PrivacyGuard
 from src.tts_generator import (
+    AudioResult,
+    SkippedQuestion,
     _build_question_text,
     _sanitize_text,
     bundle_audio_zip,
@@ -26,6 +29,9 @@ from src.tts_generator import (
     get_quiz_audio_dir,
     has_audio,
 )
+
+# Cloud speech is opt-in (ADR 0012). No database, so the guard has only its patterns.
+CLOUD_ON = {"tts": {"cloud_enabled": True}}
 
 # ============================================================
 # Unit tests for tts_generator module
@@ -35,6 +41,9 @@ from src.tts_generator import (
 class TestSanitizeText:
     def test_strips_html_tags(self):
         assert _sanitize_text("<b>bold</b> text") == "bold text"
+
+    def test_decodes_entities(self):
+        assert _sanitize_text("Salt &amp; water&nbsp;mix") == "Salt & water mix"
 
     def test_collapses_whitespace(self):
         assert _sanitize_text("hello   world") == "hello world"
@@ -78,7 +87,7 @@ class TestGenerateQuestionAudio:
 
         with tempfile.TemporaryDirectory() as tmpdir:
             out = os.path.join(tmpdir, "q1.mp3")
-            result = generate_question_audio("Hello world", out)
+            result = generate_question_audio("Hello world", out, guard=PrivacyGuard())
             assert result == out
             mock_gtts_cls.assert_called_once_with(text="Hello world", lang="en")
             mock_tts.save.assert_called_once_with(out)
@@ -88,7 +97,7 @@ class TestGenerateQuestionAudio:
     def test_empty_text_returns_none(self, mock_gtts_cls):
         from src.tts_generator import generate_question_audio
 
-        result = generate_question_audio("", "/tmp/q1.mp3")
+        result = generate_question_audio("", "/tmp/q1.mp3", guard=PrivacyGuard())
         assert result is None
         mock_gtts_cls.assert_not_called()
 
@@ -97,7 +106,7 @@ class TestGenerateQuestionAudio:
         from src.tts_generator import generate_question_audio
 
         with pytest.raises(RuntimeError, match="gTTS is not installed"):
-            generate_question_audio("Hello", "/tmp/q1.mp3")
+            generate_question_audio("Hello", "/tmp/q1.mp3", guard=PrivacyGuard())
 
     @patch("src.tts_generator.TTS_AVAILABLE", True)
     @patch("src.tts_generator.gTTS")
@@ -106,7 +115,7 @@ class TestGenerateQuestionAudio:
 
         mock_gtts_cls.return_value = MagicMock()
         with tempfile.TemporaryDirectory() as tmpdir:
-            generate_question_audio("Hola", os.path.join(tmpdir, "q1.mp3"), lang="es")
+            generate_question_audio("Hola", os.path.join(tmpdir, "q1.mp3"), lang="es", guard=PrivacyGuard())
             mock_gtts_cls.assert_called_once_with(text="Hola", lang="es")
 
 
@@ -122,10 +131,10 @@ class TestGenerateQuizAudio:
             {"id": 2, "text": "Question two"},
         ]
         with tempfile.TemporaryDirectory() as tmpdir:
-            results = generate_quiz_audio(questions, tmpdir)
+            results = generate_quiz_audio(questions, tmpdir, config=CLOUD_ON)
             assert len(results) == 2
-            assert 1 in results
-            assert 2 in results
+            assert 1 in results.generated
+            assert 2 in results.generated
 
     @patch("src.tts_generator.TTS_AVAILABLE", True)
     @patch("src.tts_generator.gTTS")
@@ -138,16 +147,39 @@ class TestGenerateQuizAudio:
             {"id": 2, "text": ""},
         ]
         with tempfile.TemporaryDirectory() as tmpdir:
-            results = generate_quiz_audio(questions, tmpdir)
-            assert 1 in results
-            assert 2 not in results
+            results = generate_quiz_audio(questions, tmpdir, config=CLOUD_ON)
+            assert 1 in results.generated
+            assert 2 not in results.generated
+
+    @patch("src.tts_generator.TTS_AVAILABLE", True)
+    @patch("src.tts_generator.gTTS")
+    def test_removes_stale_audio_for_empty_question(self, mock_gtts_cls):
+        from src.tts_generator import generate_quiz_audio
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            stale = os.path.join(tmpdir, "q2.mp3")
+            with open(stale, "wb") as f:
+                f.write(b"old")
+            generate_quiz_audio([{"id": 2, "text": ""}], tmpdir, config=CLOUD_ON)
+            assert not os.path.exists(stale)
+
+    @patch("src.tts_generator.TTS_AVAILABLE", True)
+    @patch("src.tts_generator.gTTS")
+    def test_reports_truncation(self, mock_gtts_cls):
+        from src.tts_generator import MAX_QUESTIONS_PER_QUIZ, generate_quiz_audio
+
+        questions = [{"id": i, "text": f"Question {i}"} for i in range(MAX_QUESTIONS_PER_QUIZ + 3)]
+        with tempfile.TemporaryDirectory() as tmpdir:
+            result = generate_quiz_audio(questions, tmpdir, config=CLOUD_ON)
+        assert result.truncated == 3
+        assert len(result.generated) == MAX_QUESTIONS_PER_QUIZ
 
     @patch("src.tts_generator.TTS_AVAILABLE", False)
     def test_raises_without_gtts(self):
         from src.tts_generator import generate_quiz_audio
 
         with pytest.raises(RuntimeError):
-            generate_quiz_audio([{"id": 1, "text": "Q"}], "/tmp/audio")
+            generate_quiz_audio([{"id": 1, "text": "Q"}], "/tmp/audio", config=CLOUD_ON)
 
 
 class TestBundleAudioZip:
@@ -269,15 +301,22 @@ def tts_client(tts_app):
 
 
 class TestTTSStatusRoute:
-    @patch("src.web.blueprints.quizzes.is_tts_available", return_value=False)
-    def test_unavailable(self, mock_avail, tts_client):
+    def test_unavailable_by_default(self, tts_client):
+        # No tts.cloud_enabled in the app config: cloud speech is off.
         resp = tts_client.get("/api/quizzes/1/tts-status")
         data = resp.get_json()
         assert data["available"] is False
-        assert "gTTS" in data.get("message", "") or not data["available"]
+        assert "cloud_enabled" in data["message"]
+
+    @patch("src.web.blueprints.quizzes.tts_unavailable_reason", return_value="gTTS is not installed.")
+    def test_unavailable(self, mock_reason, tts_client):
+        resp = tts_client.get("/api/quizzes/1/tts-status")
+        data = resp.get_json()
+        assert data["available"] is False
+        assert "gTTS" in data.get("message", "")
 
     @patch("src.web.blueprints.quizzes.has_audio", return_value=False)
-    @patch("src.web.blueprints.quizzes.is_tts_available", return_value=True)
+    @patch("src.web.blueprints.quizzes.tts_unavailable_reason", return_value=None)
     def test_available_no_audio(self, mock_avail, mock_has, tts_client):
         resp = tts_client.get("/api/quizzes/1/tts-status")
         data = resp.get_json()
@@ -285,7 +324,7 @@ class TestTTSStatusRoute:
         assert data["has_audio"] is False
 
     @patch("src.web.blueprints.quizzes.has_audio", return_value=True)
-    @patch("src.web.blueprints.quizzes.is_tts_available", return_value=True)
+    @patch("src.web.blueprints.quizzes.tts_unavailable_reason", return_value=None)
     def test_available_with_audio(self, mock_avail, mock_has, tts_client):
         resp = tts_client.get("/api/quizzes/1/tts-status")
         data = resp.get_json()
@@ -294,18 +333,53 @@ class TestTTSStatusRoute:
 
 
 class TestGenerateAudioRoute:
-    @patch("src.web.blueprints.quizzes.is_tts_available", return_value=False)
-    def test_unavailable_returns_400(self, mock_avail, tts_client):
+    @patch("src.web.blueprints.quizzes.generate_quiz_audio")
+    def test_off_by_default_returns_400(self, mock_gen, tts_client):
+        resp = tts_client.post("/quizzes/1/generate-audio")
+        assert resp.status_code == 400
+        assert "cloud_enabled" in resp.get_json()["error"]
+        mock_gen.assert_not_called()
+
+    @patch("src.web.blueprints.quizzes.tts_unavailable_reason", return_value="gTTS is not installed.")
+    def test_unavailable_returns_400(self, mock_reason, tts_client):
         resp = tts_client.post("/quizzes/1/generate-audio")
         assert resp.status_code == 400
 
-    @patch("src.web.blueprints.quizzes.generate_quiz_audio", return_value={1: "q1.mp3"})
-    @patch("src.web.blueprints.quizzes.is_tts_available", return_value=True)
-    def test_success(self, mock_avail, mock_gen, tts_client):
+    @patch("src.web.blueprints.quizzes.generate_quiz_audio", return_value=AudioResult(generated={1: "q1.mp3"}))
+    @patch("src.web.blueprints.quizzes.tts_unavailable_reason", return_value=None)
+    def test_success(self, mock_reason, mock_gen, tts_client):
         resp = tts_client.post("/quizzes/1/generate-audio")
         assert resp.status_code == 200
         data = resp.get_json()
         assert data["ok"] is True
+        assert data["skipped"] == []
+
+    @patch("src.web.blueprints.quizzes.tts_unavailable_reason", return_value=None)
+    def test_reports_skipped_questions_without_text(self, mock_reason, tts_client):
+        result = AudioResult(skipped=[SkippedQuestion(1, ["roster_name"])])
+        with patch("src.web.blueprints.quizzes.generate_quiz_audio", return_value=result):
+            resp = tts_client.post("/quizzes/1/generate-audio")
+        data = resp.get_json()
+        assert data["ok"] is True
+        assert data["generated"] == 0
+        assert data["skipped"] == [
+            {
+                "question_id": 1,
+                "number": 1,
+                "categories": ["roster_name"],
+                "reasons": ["Matches a name on a stored class roster"],
+            }
+        ]
+
+    @patch("src.web.blueprints.quizzes.tts_unavailable_reason", return_value=None)
+    def test_roster_unreadable_returns_503(self, mock_reason, tts_client):
+        from src.privacy_terms import PrivateTermsUnavailableError
+
+        err = PrivateTermsUnavailableError("QuizWeaver could not read your class rosters.")
+        with patch("src.web.blueprints.quizzes.generate_quiz_audio", side_effect=err):
+            resp = tts_client.post("/quizzes/1/generate-audio")
+        assert resp.status_code == 503
+        assert "rosters" in resp.get_json()["error"]
 
     def test_requires_login(self, tts_app):
         with tts_app.test_client() as c:
@@ -486,7 +560,7 @@ class TestNormalizeQuestionId:
 
 class TestQuizDetailAudioUI:
     @patch("src.web.blueprints.quizzes.has_audio", return_value=False)
-    @patch("src.web.blueprints.quizzes.is_tts_available", return_value=True)
+    @patch("src.web.blueprints.quizzes.is_tts_enabled", return_value=True)
     def test_shows_generate_audio_button(self, mock_avail, mock_has, tts_client):
         resp = tts_client.get("/quizzes/1")
         assert resp.status_code == 200
@@ -495,7 +569,7 @@ class TestQuizDetailAudioUI:
         assert "Generate Audio" in html
 
     @patch("src.web.blueprints.quizzes.has_audio", return_value=True)
-    @patch("src.web.blueprints.quizzes.is_tts_available", return_value=True)
+    @patch("src.web.blueprints.quizzes.is_tts_enabled", return_value=True)
     def test_shows_audio_available_badge(self, mock_avail, mock_has, tts_client):
         resp = tts_client.get("/quizzes/1")
         assert resp.status_code == 200
@@ -504,7 +578,7 @@ class TestQuizDetailAudioUI:
         assert "Download Audio ZIP" in html
 
     @patch("src.web.blueprints.quizzes.has_audio", return_value=True)
-    @patch("src.web.blueprints.quizzes.is_tts_available", return_value=True)
+    @patch("src.web.blueprints.quizzes.is_tts_enabled", return_value=True)
     def test_shows_per_question_audio_download(self, mock_avail, mock_has, tts_client):
         resp = tts_client.get("/quizzes/1")
         assert resp.status_code == 200
@@ -512,7 +586,7 @@ class TestQuizDetailAudioUI:
         assert "audio-download-link" in html
         assert "MP3" in html
 
-    @patch("src.web.blueprints.quizzes.is_tts_available", return_value=False)
+    @patch("src.web.blueprints.quizzes.is_tts_enabled", return_value=False)
     @patch("src.web.blueprints.quizzes.has_audio", return_value=False)
     def test_hides_audio_when_tts_unavailable(self, mock_has, mock_avail, tts_client):
         resp = tts_client.get("/quizzes/1")
@@ -574,7 +648,7 @@ class TestCLIGenerateAudio:
         session.close()
         engine.dispose()
 
-        config = {"paths": {"database_file": db_path}}
+        config = {"paths": {"database_file": db_path}, **CLOUD_ON}
         args = MagicMock()
         args.quiz_id = quiz_id
         args.lang = "en"
@@ -605,7 +679,7 @@ class TestCLIGenerateAudio:
         Base.metadata.create_all(engine)
         engine.dispose()
 
-        config = {"paths": {"database_file": db_path}}
+        config = {"paths": {"database_file": db_path}, **CLOUD_ON}
         args = MagicMock()
         args.quiz_id = 9999
         args.lang = "en"
@@ -614,3 +688,14 @@ class TestCLIGenerateAudio:
             handle_generate_audio(config, args)
             captured = capsys.readouterr()
             assert "not found" in captured.out
+
+    def test_generate_audio_off_by_default(self, db_path, capsys):
+        from src.cli.quiz_commands import handle_generate_audio
+
+        args = MagicMock()
+        args.quiz_id = 1
+        args.lang = "en"
+        with patch("src.tts_generator.TTS_AVAILABLE", True), patch("src.tts_generator.gTTS") as mock_gtts_cls:
+            handle_generate_audio({"paths": {"database_file": db_path}}, args)
+        assert "cloud_enabled" in capsys.readouterr().out
+        mock_gtts_cls.assert_not_called()

@@ -110,6 +110,7 @@ QuizWeaver is built on research-backed principles for responsible use of languag
 - **Redaction on every request** -- Before any prompt leaves the computer, a rule-based guard swaps student names from your class rosters, emails, phone numbers, ID numbers, street addresses and your own never-send terms for placeholders like "Student A"
 - **Real names restored locally** -- The model only sees placeholders; QuizWeaver puts the real names back in the result on your screen
 - **Shown, not hidden** -- Each quiz's "How This Quiz Was Generated" panel lists what was replaced, and Settings > Privacy Guard lets you paste text to see exactly what would be sent
+- **Audio export is guarded too** -- Server-side "Generate Audio" (Google's speech service) is off until you turn it on; when on, any question the guard would change is skipped and named, never sent or read aloud as "Student A". See [ADR 0012](docs/adr/0012-tts-privacy.md)
 - **No off switch for roster names** -- Rosters stay in the local database, and a policy test fails the build if any code path can reach a provider without the guard. See [ADR 0001](docs/adr/0001-privacy-guard.md)
 
 ### Model Gateway
