@@ -633,3 +633,29 @@ def test_server_version_falls_back_to_package_metadata(monkeypatch, tmp_path):
 
     monkeypatch.setattr(mcp_server, "_distribution_version", not_installed)
     assert mcp_server._package_version() == "0.0.0"
+
+
+def test_server_version_reads_only_the_project_table(monkeypatch, tmp_path):
+    """Other tables' version keys and a commented-out [project] header are ignored."""
+    pyproject = tmp_path / "pyproject.toml"
+    lines = [
+        "# see [project] below",
+        "[tool.other]",
+        'version = "9.9.9"',
+        "",
+        "[project]",
+        'name = "quizweaver"',
+        "version = '1.2.3'",
+        "",
+        "[tool.after]",
+        'version = "8.8.8"',
+    ]
+    pyproject.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    monkeypatch.setattr(mcp_server, "_PYPROJECT", pyproject)
+    assert mcp_server._package_version() == "1.2.3"
+
+    # A [project] table without a version falls back to the package metadata.
+    without_version = [line for line in lines if line != "version = '1.2.3'"]
+    pyproject.write_text("\n".join(without_version) + "\n", encoding="utf-8")
+    monkeypatch.setattr(mcp_server, "_distribution_version", lambda name: "4.5.6")
+    assert mcp_server._package_version() == "4.5.6"

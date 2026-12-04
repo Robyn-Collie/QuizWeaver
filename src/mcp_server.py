@@ -53,7 +53,10 @@ logger = logging.getLogger(__name__)
 
 SERVER_NAME = "quizweaver"
 _PYPROJECT = Path(__file__).resolve().parent.parent / "pyproject.toml"
-_PROJECT_VERSION = re.compile(r'^version\s*=\s*"([^"]+)"', re.MULTILINE)
+# The [project] table, up to the next table header. Python 3.10 has no
+# tomllib, and this file's version line is plain, so a regex is enough.
+_PROJECT_TABLE = re.compile(r"^\[project\][ \t]*\r?\n(.*?)(?=^\[|\Z)", re.MULTILINE | re.DOTALL)
+_PROJECT_VERSION = re.compile(r"""^version\s*=\s*["']([^"']+)["']""", re.MULTILINE)
 
 
 def _package_version() -> str:
@@ -67,9 +70,8 @@ def _package_version() -> str:
         text = _PYPROJECT.read_text(encoding="utf-8")
     except OSError:
         text = ""
-    project = text.split("[project]", 1)[1] if "[project]" in text else ""
-    project = project.split("\n[", 1)[0]
-    match = _PROJECT_VERSION.search(project)
+    table = _PROJECT_TABLE.search(text)
+    match = _PROJECT_VERSION.search(table.group(1)) if table else None
     if match:
         return match.group(1)
     try:
