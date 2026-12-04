@@ -177,7 +177,7 @@ class ExportResult:
 # --- Helpers ------------------------------------------------------------------------
 
 
-def _style_profile(quiz) -> dict:
+def _style_profile(quiz: Quiz) -> dict[str, Any]:
     profile = parse_json_field(getattr(quiz, "style_profile", None), {})
     if not isinstance(profile, dict):
         return {}
@@ -191,8 +191,11 @@ def _style_profile(quiz) -> dict:
     return profile
 
 
-def _questions(ctx: RequestContext, quiz_id) -> list[Question]:
-    return ctx.session.query(Question).filter_by(quiz_id=quiz_id).order_by(Question.sort_order, Question.id).all()
+def _questions(ctx: RequestContext, quiz_id: int) -> list[Question]:
+    questions: list[Question] = (
+        ctx.session.query(Question).filter_by(quiz_id=quiz_id).order_by(Question.sort_order, Question.id).all()
+    )
+    return questions
 
 
 def question_out(q: Question) -> QuestionOut:
@@ -208,14 +211,14 @@ def question_out(q: Question) -> QuestionOut:
     )
 
 
-def _class_name(ctx: RequestContext, class_id) -> str:
+def _class_name(ctx: RequestContext, class_id: int | None) -> str:
     if not class_id:
         return "N/A"
     c = ctx.session.get(Class, class_id) if isinstance(class_id, int) else None
     return c.name if c else "N/A"
 
 
-def _detail(ctx: RequestContext, quiz) -> QuizDetail:
+def _detail(ctx: RequestContext, quiz: Quiz) -> QuizDetail:
     metadata = parse_json_field(getattr(quiz, "generation_metadata", None), None)
     return QuizDetail(
         id=quiz.id,

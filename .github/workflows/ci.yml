@@ -14,9 +14,23 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install ruff
+      # ruff is pinned with hashes in requirements-dev.lock, so CI and local runs agree.
+      - run: pip install --require-hashes -r requirements-dev.lock
       - run: ruff check .
       - run: ruff format --check .
+
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install dependencies
+        # mypy needs the app's dependencies to see their types.
+        run: pip install --require-hashes -r requirements.lock -r requirements-dev.lock
+      - name: mypy (strict, scoped in pyproject.toml)
+        run: mypy
 
   test:
     runs-on: ubuntu-latest
@@ -30,8 +44,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install dependencies
         run: |
-          pip install --require-hashes -r requirements.lock
-          pip install pytest-cov
+          pip install --require-hashes -r requirements.lock -r requirements-dev.lock
       - name: Run tests
         run: python -m pytest --cov=src --cov-report=term-missing --cov-report=xml --tb=short -q
         env:

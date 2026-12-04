@@ -34,6 +34,40 @@ ignore = ["E501", "SIM105", "SIM115"]
 [tool.ruff.format]
 quote-style = "double"
 
+[tool.mypy]
+# Type checking starts with the code other front ends depend on: the service
+# layer, the model gateway, the privacy guard and the MCP server. These are
+# checked with --strict. Widen `files` as more modules get annotations
+# (docs/adr/0011-modernize-tooling.md).
+python_version = "3.10"
+files = [
+  "src/services",
+  "src/model_gateway.py",
+  "src/privacy_guard.py",
+  "src/privacy_terms.py",
+  "src/mcp_server.py",
+]
+strict = true
+warn_unreachable = true
+# Imported modules outside `files` are analysed for their types, but their
+# own errors are not reported: they are not annotated yet.
+follow_imports = "silent"
+# Calls into these unannotated legacy helpers are allowed from strict code;
+# their results are Any until each module is annotated.
+untyped_calls_exclude = [
+  "src.export_utils",
+  "src.llm_provider",
+  "src.migrations",
+  "src.tts_generator",
+]
+
+# src/database.py uses pre-2.0 `Column(...)` declarations, so mypy types model
+# attributes as Column[...] rather than their values. Until the models move to
+# `Mapped[...]` (a schema-wide change of its own), treat them as Any.
+[[tool.mypy.overrides]]
+module = "src.database"
+follow_imports = "skip"
+
 [tool.pytest.ini_options]
 testpaths = ["tests", "sdk/python/tests"]
 python_files = ["test_*.py"]

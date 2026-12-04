@@ -32,7 +32,7 @@ import logging
 import re
 import string
 import threading
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -108,7 +108,7 @@ PREFIXED_ID_RE = re.compile(r"(?<![\w.-])[A-Za-z]{1,4}-?\d{6,}(?![\w-])")
 PLACEHOLDER_RE = re.compile(r"\[(?:EMAIL|ADDRESS|PHONE|ID|PRIVATE)-\d+\]|\bStudent [A-Z]{1,3}\b")
 
 
-def _sub_outside_placeholders(pattern: re.Pattern, repl, text: str) -> str:
+def _sub_outside_placeholders(pattern: re.Pattern[str], repl: Callable[[re.Match[str]], str], text: str) -> str:
     """Apply ``pattern.sub`` only to the text between existing placeholders."""
     out = []
     last = 0
@@ -242,13 +242,13 @@ class PrivacyGuard:
     # -- construction helpers -------------------------------------------------
 
     @staticmethod
-    def _compile_terms(terms: list[str], ignore_case: bool) -> re.Pattern | None:
+    def _compile_terms(terms: list[str], ignore_case: bool) -> re.Pattern[str] | None:
         if not terms:
             return None
         flags = re.IGNORECASE if ignore_case else 0
         return re.compile(r"(?<!\w)(?:" + "|".join(re.escape(t) for t in terms) + r")(?!\w)", flags)
 
-    def _compile_roster(self, names: list[str]) -> tuple[re.Pattern | None, dict[str, str]]:
+    def _compile_roster(self, names: list[str]) -> tuple[re.Pattern[str] | None, dict[str, str]]:
         """Match full names (any case, spaces or underscores) and name parts.
 
         A name part of 3+ letters is matched when capitalized ("Maria") or in
@@ -298,13 +298,13 @@ class PrivacyGuard:
             return text
         session.reserve(text)
 
-        def simple(category):
+        def simple(category: str) -> Callable[[re.Match[str]], str]:
             return lambda m: session.placeholder_for(category, m.group(0))
 
         # Order matters. Whole structures first (an email or address that
         # contains a roster name becomes one placeholder), then names, then
         # numbers. No pass rewrites inside an earlier pass's placeholder.
-        passes: list[tuple[re.Pattern | None, Any]] = [
+        passes: list[tuple[re.Pattern[str] | None, Any]] = [
             (EMAIL_RE, simple(CATEGORY_EMAIL)),
             (self._never_send_re, simple(CATEGORY_NEVER_SEND)),
             (ADDRESS_RE, simple(CATEGORY_ADDRESS)),
@@ -320,7 +320,7 @@ class PrivacyGuard:
                 text = _sub_outside_placeholders(pattern, repl, text)
         return text
 
-    def _roster_sub(self, match: re.Match, session: RedactionSession) -> str:
+    def _roster_sub(self, match: re.Match[str], session: RedactionSession) -> str:
         surface = match.group(0)
         possessive = ""
         if surface.endswith("'s"):
@@ -336,7 +336,7 @@ class PrivacyGuard:
         return placeholder + possessive
 
     @staticmethod
-    def _labelled_id_sub(match: re.Match, session: RedactionSession) -> str:
+    def _labelled_id_sub(match: re.Match[str], session: RedactionSession) -> str:
         number = match.group(1)
         start, end = match.span(1)
         whole = match.group(0)
@@ -344,7 +344,7 @@ class PrivacyGuard:
         placeholder = session.placeholder_for(CATEGORY_ID, number)
         return whole[: start - offset] + placeholder + whole[end - offset :]
 
-    def redact_parts(self, prompt_parts: list) -> tuple[list, RedactionSession]:
+    def redact_parts(self, prompt_parts: list[Any]) -> tuple[list[Any], RedactionSession]:
         """Redact every text part of a provider prompt.
 
         Non-text parts (images, uploaded-file handles) cannot be scanned and
@@ -358,7 +358,7 @@ class PrivacyGuard:
                 session.reserve(part)
             elif isinstance(part, dict) and isinstance(part.get("text"), str):
                 session.reserve(part["text"])
-        out = []
+        out: list[Any] = []
         for part in prompt_parts:
             if isinstance(part, str):
                 out.append(self.redact_text(part, session))
@@ -373,7 +373,7 @@ class PrivacyGuard:
 # --- Building a guard from stored terms ---------------------------------------
 
 
-def build_guard(config: dict | None) -> PrivacyGuard:
+def build_guard(config: dict[str, Any] | None) -> PrivacyGuard:
     """Build the guard for *config*: patterns plus the teacher's stored terms."""
     from src.privacy_terms import load_private_terms
 

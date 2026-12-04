@@ -32,12 +32,17 @@ import importlib
 import json
 import logging
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from src.services import SERVICES, RequestContext, ServiceError, load_all
-from src.services.registry import WRITES
+from src.services.registry import WRITES, Service, ServiceInfo
+
+if TYPE_CHECKING:
+    import mcp_types
+    from mcp.server import Server, ServerRequestContext
+    from sqlalchemy.orm import Session
 from src.services.schema import from_dict, json_schema, to_jsonable
 
 logger = logging.getLogger(__name__)
@@ -118,10 +123,10 @@ class McpTool:
     """One MCP tool: a registered service and the schemas generated from it."""
 
     name: str
-    service: Callable
+    service: Service[..., Any]
 
     @property
-    def info(self):
+    def info(self) -> ServiceInfo:
         return self.service.service_info
 
     @property
@@ -133,11 +138,11 @@ class McpTool:
         return OVERWRITES.get(self.info.name)
 
 
-def _resolve_service(registry_name: str) -> Callable:
+def _resolve_service(registry_name: str) -> Service[..., Any]:
     module_name, _, fn_name = registry_name.partition(".")
-    fn = getattr(importlib.import_module(f"src.services.{module_name}"), fn_name, None)
+    fn: Service[..., Any] | None = getattr(importlib.import_module(f"src.services.{module_name}"), fn_name, None)
     info = getattr(fn, "service_info", None)
-    if info is None or SERVICES.get(registry_name) is not info:
+    if fn is None or info is None or SERVICES.get(registry_name) is not info:
         raise RuntimeError(f"'{registry_name}' is not a registered service")
     return fn
 
@@ -160,10 +165,10 @@ def tools_by_name() -> dict[str, McpTool]:
 # --- Schemas (generated) ----------------------------------------------------------
 
 
-def input_schema(tool: McpTool) -> dict:
+def input_schema(tool: McpTool) -> dict[str, Any]:
     """The tool's input schema: the request dataclass, plus ``confirm`` for writes."""
     cls = tool.info.request_type
-    schema = (
+    schema: dict[str, Any] = (
         json_schema(cls) if cls is not None else {"type": "object", "properties": {}, "additionalProperties": False}
     )
     if tool.is_write:
@@ -172,16 +177,19 @@ def input_schema(tool: McpTool) -> dict:
     return schema
 
 
-def output_schema(tool: McpTool) -> dict:
+def output_schema(tool: McpTool) -> dict[str, Any]:
     """The result dataclass; for writes, wrapped as ``{status, preview | result}``."""
-    result = json_schema(tool.info.result_type)
+    result_type = tool.info.result_type
+    if result_type is None:
+        raise RuntimeError(f"Service '{tool.info.name}' has no result type, so it cannot be an MCP tool")
+    result = json_schema(result_type)
     if not tool.is_write:
         return result
     defs = result.pop("$defs", {})
     preview = json_schema(WritePreview)
     defs.update(preview.pop("$defs", {}))
     defs[WritePreview.__name__] = preview
-    defs[tool.info.result_type.__name__] = result
+    defs[result_type.__name__] = result
     return {
         "type": "object",
         "properties": {
@@ -191,7 +199,7 @@ def output_schema(tool: McpTool) -> dict:
                 "description": "'preview': nothing happened yet, call again with confirm: true. 'done': carried out.",
             },
             "preview": {"$ref": f"#/$defs/{WritePreview.__name__}"},
-            "result": {"$ref": f"#/$defs/{tool.info.result_type.__name__}"},
+            "result": {"$ref": f"#/$defs/{result_type.__name__}"},
         },
         "required": ["status"],
         "additionalProperties": False,
@@ -214,11 +222,11 @@ def description(tool: McpTool) -> str:
     return text
 
 
-def tool_definitions(include_writes: bool = True) -> list:
+def tool_definitions(include_writes: bool = True) -> list[mcp_types.Tool]:
     """``mcp_types.Tool`` objects for ``tools/list`` (writes left out for a read-only caller)."""
     import mcp_types as types
 
-    defs = []
+    defs: list[mcp_types.Tool] = []
     for tool in tools():
         if tool.is_write and not include_writes:
             continue
@@ -254,11 +262,11 @@ class Identity:
     username: str | None = None
     read_only: bool = False
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if bool(self.token) == bool(self.username):
             raise ValueError(f"Give exactly one of an API token ({TOKEN_ENV}) or a local teacher (--user).")
 
-    def resolve(self, session) -> tuple[int, frozenset]:
+    def resolve(self, session: Session) -> tuple[int, frozenset[str]]:
         """Return ``(teacher_id, scopes)``, checked on every call so a revoked token stops at once."""
         if self.token:
             from src.services.tokens import authenticate
@@ -284,11 +292,11 @@ class Identity:
 # --- Calling tools ------------------------------------------------------------------
 
 
-def _error_payload(err: ServiceError) -> dict:
+def _error_payload(err: ServiceError) -> dict[str, Any]:
     return {"error": err.to_dict()}
 
 
-def _route_note(config: dict, arguments: dict) -> tuple[str | None, bool | None]:
+def _route_note(config: dict[str, Any], arguments: dict[str, Any]) -> tuple[str | None, bool | None]:
     """The model route a write would use, for the preview. Best effort: the gateway decides for real."""
     from src.llm_provider import selected_route
 
@@ -304,7 +312,7 @@ def _route_note(config: dict, arguments: dict) -> tuple[str | None, bool | None]
     return route.name, not route.is_free
 
 
-def _preview(tool: McpTool, ctx: RequestContext, request) -> WritePreview:
+def _preview(tool: McpTool, ctx: RequestContext, request: object) -> WritePreview:
     from src.services.access import require_scope
 
     require_scope(ctx, "write")  # the same check the service makes; fail before the confirm round trip
@@ -329,7 +337,7 @@ def _preview(tool: McpTool, ctx: RequestContext, request) -> WritePreview:
 class QuizWeaverMcp:
     """Runs MCP tool calls against the database as one teacher."""
 
-    def __init__(self, config: dict, identity: Identity, session_factory: Callable[[], Any]):
+    def __init__(self, config: dict[str, Any], identity: Identity, session_factory: Callable[[], Any]) -> None:
         self.config = config
         self.identity = identity
         self.session_factory = session_factory
@@ -346,7 +354,7 @@ class QuizWeaverMcp:
         finally:
             session.close()
 
-    def call(self, name: str, arguments: dict | None) -> tuple[dict, bool]:
+    def call(self, name: str, arguments: dict[str, Any] | None) -> tuple[dict[str, Any], bool]:
         """Run one tool. Returns ``(payload, is_error)``. Synchronous: run it in a worker thread."""
         tool = tools_by_name().get(name)
         if tool is None:
@@ -362,6 +370,7 @@ class QuizWeaverMcp:
                 teacher_id=teacher_id, session=session, config=self.config, source="mcp", scopes=scopes
             )
             cls = tool.info.request_type
+            request: object | None
             if cls is None:
                 if args:
                     raise ServiceError("invalid_request", f"'{name}' takes no arguments.")
@@ -386,17 +395,21 @@ class QuizWeaverMcp:
             session.close()
 
 
-def build_server(app: QuizWeaverMcp):
+def build_server(app: QuizWeaverMcp) -> Server[Any]:
     """The low-level ``mcp`` Server with QuizWeaver's tools."""
     import anyio
     import mcp_types as types
     from mcp.server import Server
 
-    async def list_tools(ctx, params):
+    async def list_tools(
+        ctx: ServerRequestContext[Any], params: mcp_types.PaginatedRequestParams | None
+    ) -> mcp_types.ListToolsResult:
         include_writes = await anyio.to_thread.run_sync(app.can_write)
         return types.ListToolsResult(tools=tool_definitions(include_writes))
 
-    async def call_tool(ctx, params):
+    async def call_tool(
+        ctx: ServerRequestContext[Any], params: mcp_types.CallToolRequestParams
+    ) -> mcp_types.CallToolResult:
         payload, is_error = await anyio.to_thread.run_sync(app.call, params.name, params.arguments)
         text = json.dumps(payload, ensure_ascii=False)
         return types.CallToolResult(
@@ -418,7 +431,7 @@ def build_server(app: QuizWeaverMcp):
 # --- Entry point --------------------------------------------------------------------
 
 
-def identity_from(args_user: str | None, read_only: bool = False, environ=None) -> Identity:
+def identity_from(args_user: str | None, read_only: bool = False, environ: Mapping[str, str] | None = None) -> Identity:
     environ = os.environ if environ is None else environ
     token = (environ.get(TOKEN_ENV) or "").strip() or None
     if token and args_user:
@@ -426,7 +439,7 @@ def identity_from(args_user: str | None, read_only: bool = False, environ=None) 
     return Identity(token=token, username=(args_user or "").strip() or None, read_only=read_only)
 
 
-def serve_stdio(config: dict, identity: Identity) -> None:
+def serve_stdio(config: dict[str, Any], identity: Identity) -> None:
     """Serve MCP over stdin/stdout until the client disconnects.
 
     stdout carries the protocol, so anything printed during start-up goes to
@@ -449,7 +462,7 @@ def serve_stdio(config: dict, identity: Identity) -> None:
         init_db(engine)
     server = build_server(QuizWeaverMcp(config, identity, lambda: get_session(engine)))
 
-    async def run():
+    async def run() -> None:
         async with stdio_server() as (read_stream, write_stream):
             await server.run(read_stream, write_stream, server.create_initialization_options())
 
