@@ -413,7 +413,7 @@ QuizWeaver/
 │   ├── rubric_export.py       # Rubric CSV, DOCX, PDF
 │   ├── database.py            # SQLAlchemy ORM models
 │   ├── migrations.py          # Idempotent database migration runner
-│   ├── llm_provider.py        # LLM abstraction (Mock, Gemini, Anthropic, OpenAI, Vertex)
+│   ├── llm_provider.py        # get_provider(): MockLLMProvider or LiteLLMProvider, behind the guard (ADR 0002)
 │   ├── mock_responses.py      # Fabricated LLM responses for development
 │   └── web/
 │       ├── app.py             # Flask application factory
@@ -421,20 +421,21 @@ QuizWeaver/
 │       ├── auth.py            # User authentication
 │       ├── config_utils.py    # Configuration save helper
 │       ├── tooltip_data.py    # LLM literacy tooltip content
-│       └── blueprints/        # 8 Flask blueprints (69+ routes)
-│           ├── auth.py        # Login, logout, setup (5 routes)
-│           ├── main.py        # Dashboard, onboarding, help (5 routes)
-│           ├── classes.py     # Class CRUD, lessons (8 routes)
-│           ├── quizzes.py     # Quiz list/detail/export/generate, costs (13 routes)
-│           ├── study.py       # Study materials, exit tickets (8+ routes)
-│           ├── analytics.py   # Performance analytics, import (10 routes)
-│           ├── settings.py    # Provider config, standards (8 routes)
-│           └── content.py     # Variants, rubrics, lesson plans, templates (12 routes)
+│       └── blueprints/        # 9 Flask blueprints
+│           ├── auth.py        # Login, logout, setup
+│           ├── main.py        # Dashboard, onboarding, help
+│           ├── classes.py     # Class CRUD, lessons
+│           ├── quizzes.py     # Quiz list/detail/export/generate, costs
+│           ├── study.py       # Study materials, exit tickets
+│           ├── analytics.py   # Performance analytics, import
+│           ├── settings.py    # Provider config, standards
+│           ├── content.py     # Variants, rubrics, lesson plans, templates
+│           └── api_v1.py      # REST API /api/v1 over the service layer (ADR 0006)
 │
-├── tests/                     # 2261 tests (pytest)
+├── tests/                     # pytest suite (`pytest --collect-only -q` shows the count)
 ├── templates/                 # Jinja2 HTML templates
 ├── static/                    # CSS, JavaScript, static assets
-├── migrations/                # SQL migration scripts (001-010)
+├── migrations/                # SQL migrations, NNN_description.sql, applied in name order
 ├── data/                      # Standards database (sol_standards.json)
 ├── prompts/                   # Agent system prompts
 ├── docs/
@@ -518,8 +519,9 @@ See [docs/EVALUATION.md](docs/EVALUATION.md) for adding a set and refreshing a b
 
 ### Database
 
-20 migration scripts in `migrations/`, idempotent (safe to run multiple times). Main tables:
-19 migration scripts, idempotent (safe to run multiple times):
+SQL migrations live in `migrations/` as `NNN_description.sql` and run in file-name order (a few
+numbers are shared, such as the three `009_` files). They are idempotent, so they are safe to run
+more than once. Main tables:
 
 | Table | Purpose |
 |-------|---------|

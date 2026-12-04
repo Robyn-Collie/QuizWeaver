@@ -32,8 +32,12 @@ import importlib
 import json
 import logging
 import os
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as _distribution_version
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from src.services import SERVICES, RequestContext, ServiceError, load_all
@@ -48,7 +52,33 @@ from src.services.schema import from_dict, json_schema, to_jsonable
 logger = logging.getLogger(__name__)
 
 SERVER_NAME = "quizweaver"
-SERVER_VERSION = "1.0.0"
+_PYPROJECT = Path(__file__).resolve().parent.parent / "pyproject.toml"
+_PROJECT_VERSION = re.compile(r'^version\s*=\s*"([^"]+)"', re.MULTILINE)
+
+
+def _package_version() -> str:
+    """Return QuizWeaver's release version, so MCP clients see what they talk to.
+
+    Teachers run QuizWeaver from a source checkout, so the ``[project]``
+    version in ``pyproject.toml`` comes first. Without one (an installed
+    copy), the package metadata is used. ``0.0.0`` means neither was found.
+    """
+    try:
+        text = _PYPROJECT.read_text(encoding="utf-8")
+    except OSError:
+        text = ""
+    project = text.split("[project]", 1)[1] if "[project]" in text else ""
+    project = project.split("\n[", 1)[0]
+    match = _PROJECT_VERSION.search(project)
+    if match:
+        return match.group(1)
+    try:
+        return _distribution_version(SERVER_NAME)
+    except PackageNotFoundError:
+        return "0.0.0"
+
+
+SERVER_VERSION = _package_version()
 TOKEN_ENV = "QUIZWEAVER_MCP_TOKEN"
 
 # Registry names (``module.function``) offered as MCP tools. Deny by default:

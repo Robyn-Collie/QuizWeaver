@@ -161,11 +161,11 @@ class TestGetEngineWithDatabaseURL:
         assert get_dialect(engine) == "sqlite"
         engine.dispose()
 
-    def test_explicit_url_overrides_database_url_env(self, tmp_db):
+    def test_explicit_url_overrides_database_url_env(self, tmp_db, tmp_path):
         """Explicit url param takes precedence over DATABASE_URL env."""
-        os.environ["DATABASE_URL"] = "sqlite:///should_not_use.db"
+        os.environ["DATABASE_URL"] = f"sqlite:///{(tmp_path / 'should_not_use.db').as_posix()}"
         explicit_url = f"sqlite:///{tmp_db}"
-        url = get_database_url(db_path="also_not_used.db", url=explicit_url)
+        url = get_database_url(db_path=str(tmp_path / "also_not_used.db"), url=explicit_url)
         assert url == explicit_url
 
     def test_get_database_url_raises_without_any_config(self):
@@ -634,13 +634,13 @@ class TestWebAppDatabaseURL:
         assert get_dialect(engine) == "sqlite"
         engine.dispose()
 
-    def test_create_app_with_sqlite_database_url(self, tmp_db):
+    def test_create_app_with_sqlite_database_url(self, tmp_db, tmp_path):
         """create_app() uses DATABASE_URL when set (SQLite URL for test)."""
         from src.web.app import create_app
 
         os.environ["DATABASE_URL"] = f"sqlite:///{tmp_db}"
         config = {
-            "paths": {"database_file": "should_not_use.db"},
+            "paths": {"database_file": str(tmp_path / "should_not_use.db")},
             "llm": {"provider": "mock"},
             "generation": {
                 "default_grade_level": "7th Grade",
@@ -674,12 +674,12 @@ class TestCLIDatabaseURL:
         session.close()
         engine.dispose()
 
-    def test_cli_get_db_session_database_url(self, tmp_db):
+    def test_cli_get_db_session_database_url(self, tmp_db, tmp_path):
         """CLI get_db_session uses DATABASE_URL when set."""
         from src.cli import get_db_session
 
         os.environ["DATABASE_URL"] = f"sqlite:///{tmp_db}"
-        config = {"paths": {"database_file": "should_not_use.db"}}
+        config = {"paths": {"database_file": str(tmp_path / "should_not_use.db")}}
         engine, session = get_db_session(config)
         assert get_dialect(engine) == "sqlite"
         session.close()

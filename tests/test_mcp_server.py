@@ -608,3 +608,28 @@ def test_stdio_round_trip(world, tmp_path):
     assert not generated.is_error, generated.content[0].text
     assert generated.structured_content["status"] == "done"
     assert after.structured_content["username"] == "alice"
+
+
+# --- Server version -----------------------------------------------------------------
+
+
+def test_server_version_is_the_project_version():
+    """MCP clients see the release version from pyproject.toml, not a hardcoded number."""
+    tomllib = pytest.importorskip("tomllib")
+    with open(os.path.join(ROOT, "pyproject.toml"), "rb") as f:
+        expected = tomllib.load(f)["project"]["version"]
+    assert expected == mcp_server.SERVER_VERSION
+    assert mcp_server._package_version() == expected
+
+
+def test_server_version_falls_back_to_package_metadata(monkeypatch, tmp_path):
+    """Without a pyproject.toml, the installed package metadata is used, then 0.0.0."""
+    monkeypatch.setattr(mcp_server, "_PYPROJECT", tmp_path / "missing.toml")
+    monkeypatch.setattr(mcp_server, "_distribution_version", lambda name: "9.8.7")
+    assert mcp_server._package_version() == "9.8.7"
+
+    def not_installed(name):
+        raise mcp_server.PackageNotFoundError(name)
+
+    monkeypatch.setattr(mcp_server, "_distribution_version", not_installed)
+    assert mcp_server._package_version() == "0.0.0"
