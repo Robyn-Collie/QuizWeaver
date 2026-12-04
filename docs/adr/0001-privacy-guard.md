@@ -92,8 +92,9 @@ ordinary words), international phone formats and ZIP codes (too ambiguous in les
   digits are not treated as IDs. The cost is that a constant written without separators, such as
   `299792458` for the speed of light, is redacted as an ID; the summary shows it, and writing it
   as `299,792,458` avoids it.
-- Text-to-speech (`src/tts_generator.py`, gTTS) still sends quiz text to Google's speech service
-  outside the provider layer. It carries question text, not prompts, and a pseudonym cannot be
-  "restored" in audio; it is tracked as a follow-up rather than silently guarded.
+- Text-to-speech (`src/tts_generator.py`, gTTS) sends quiz text to Google's speech service
+  outside the provider layer, and a pseudonym cannot be "restored" in audio. It was left as a known
+  gap here and closed by ADR 0012: cloud speech is opt-in, each question passes this guard, and a
+  question the guard would change is skipped and named rather than sent or spoken.
 - Every provider adapter now implements `_generate()`. The coming LiteLLM gateway (ADR 0002) keeps
   this contract: the gateway is one more `_generate()` behind the same guard.
