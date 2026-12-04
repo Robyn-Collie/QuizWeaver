@@ -32,8 +32,9 @@ import logging
 import re
 import string
 import threading
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Any, Iterable
+from typing import Any
 
 logger = logging.getLogger(__name__)
 

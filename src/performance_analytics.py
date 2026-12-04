@@ -8,7 +8,7 @@ Compares assumed knowledge (what was taught) against actual performance
 import json
 import logging
 from datetime import date, timedelta
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -46,7 +46,7 @@ def _severity(gap: float) -> str:
         return "exceeding"
 
 
-def compute_gap_analysis(session: Session, class_id: int) -> List[Dict[str, Any]]:
+def compute_gap_analysis(session: Session, class_id: int) -> list[dict[str, Any]]:
     """Compare assumed knowledge against actual performance data.
 
     For each topic that has performance data, computes the gap between
@@ -68,7 +68,7 @@ def compute_gap_analysis(session: Session, class_id: int) -> List[Dict[str, Any]
         return []
 
     # Group by topic
-    topic_data: Dict[str, Dict] = {}
+    topic_data: dict[str, dict] = {}
     for row in perf_rows:
         topic = row.topic
         if topic not in topic_data:
@@ -129,9 +129,9 @@ def compute_gap_analysis(session: Session, class_id: int) -> List[Dict[str, Any]
 def get_topic_trends(
     session: Session,
     class_id: int,
-    topic: Optional[str] = None,
+    topic: str | None = None,
     days: int = 90,
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """Get performance trend data over time.
 
     Args:
@@ -165,7 +165,7 @@ def get_topic_trends(
     ]
 
 
-def get_class_summary(session: Session, class_id: int) -> Dict[str, Any]:
+def get_class_summary(session: Session, class_id: int) -> dict[str, Any]:
     """Get overall performance summary for a class.
 
     Args:
@@ -189,7 +189,7 @@ def get_class_summary(session: Session, class_id: int) -> Dict[str, Any]:
         }
 
     # Group by topic
-    topic_scores: Dict[str, List[float]] = {}
+    topic_scores: dict[str, list[float]] = {}
     for row in perf_rows:
         if row.topic not in topic_scores:
             topic_scores[row.topic] = []
@@ -219,7 +219,7 @@ def get_class_summary(session: Session, class_id: int) -> Dict[str, Any]:
     }
 
 
-def get_standards_mastery(session: Session, class_id: int) -> List[Dict[str, Any]]:
+def get_standards_mastery(session: Session, class_id: int) -> list[dict[str, Any]]:
     """Get mastery levels grouped by standard.
 
     Args:
@@ -240,7 +240,7 @@ def get_standards_mastery(session: Session, class_id: int) -> List[Dict[str, Any
     )
 
     # Group by standard
-    standard_data: Dict[str, Dict] = {}
+    standard_data: dict[str, dict] = {}
     for row in perf_rows:
         std = row.standard
         if std not in standard_data:
@@ -278,7 +278,7 @@ def identify_weak_areas(
     session: Session,
     class_id: int,
     threshold: float = 0.60,
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """Identify topics scoring below a threshold.
 
     Args:

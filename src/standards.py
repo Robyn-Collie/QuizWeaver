@@ -22,7 +22,6 @@ Supports multiple standard sets:
 
 import json
 import os
-from typing import Dict, List, Optional
 
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
@@ -98,7 +97,7 @@ STANDARD_SET_METADATA = {
 }
 
 
-def get_available_standard_sets() -> List[Dict]:
+def get_available_standard_sets() -> list[dict]:
     """Return list of available standard sets with metadata.
 
     Returns:
@@ -116,7 +115,7 @@ def get_available_standard_sets() -> List[Dict]:
     return result
 
 
-def list_standard_sets() -> List[Dict]:
+def list_standard_sets() -> list[dict]:
     """Return list of all available standard set names with metadata.
 
     Merges STANDARD_SETS registry info with STANDARD_SET_METADATA to provide
@@ -141,7 +140,7 @@ def list_standard_sets() -> List[Dict]:
     return result
 
 
-def get_standards_by_state(state_name: str) -> List[Dict]:
+def get_standards_by_state(state_name: str) -> list[dict]:
     """Return standard sets associated with a state.
 
     Performs case-insensitive matching against the state field in
@@ -170,7 +169,7 @@ def get_standards_by_state(state_name: str) -> List[Dict]:
     return result
 
 
-def get_all_subjects() -> List[str]:
+def get_all_subjects() -> list[str]:
     """Return sorted unique list of all subjects across all standard sets.
 
     Reads all JSON data files and collects unique subject values.
@@ -195,7 +194,7 @@ def get_all_subjects() -> List[str]:
     return sorted(subjects)
 
 
-def get_all_grades() -> List[str]:
+def get_all_grades() -> list[str]:
     """Return sorted list of all grade levels across all standard sets.
 
     Reads all JSON data files and collects unique grade_band values.
@@ -291,11 +290,11 @@ def create_standard(
     code: str,
     description: str,
     subject: str,
-    grade_band: Optional[str] = None,
-    strand: Optional[str] = None,
-    full_text: Optional[str] = None,
+    grade_band: str | None = None,
+    strand: str | None = None,
+    full_text: str | None = None,
     source: str = "Virginia SOL",
-    version: Optional[str] = None,
+    version: str | None = None,
     standard_set: str = "sol",
 ) -> Standard:
     """
@@ -332,7 +331,7 @@ def create_standard(
     return standard
 
 
-def get_standard(session: Session, standard_id: int) -> Optional[Standard]:
+def get_standard(session: Session, standard_id: int) -> Standard | None:
     """
     Fetch a single standard by ID.
 
@@ -346,7 +345,7 @@ def get_standard(session: Session, standard_id: int) -> Optional[Standard]:
     return session.query(Standard).filter_by(id=standard_id).first()
 
 
-def get_standard_by_code(session: Session, code: str) -> Optional[Standard]:
+def get_standard_by_code(session: Session, code: str) -> Standard | None:
     """
     Fetch a single standard by its code.
 
@@ -362,11 +361,11 @@ def get_standard_by_code(session: Session, code: str) -> Optional[Standard]:
 
 def list_standards(
     session: Session,
-    subject: Optional[str] = None,
-    grade_band: Optional[str] = None,
-    source: Optional[str] = None,
-    standard_set: Optional[str] = None,
-) -> List[Standard]:
+    subject: str | None = None,
+    grade_band: str | None = None,
+    source: str | None = None,
+    standard_set: str | None = None,
+) -> list[Standard]:
     """
     List standards with optional filtering.
 
@@ -395,10 +394,10 @@ def list_standards(
 def search_standards(
     session: Session,
     query_text: str,
-    subject: Optional[str] = None,
-    grade_band: Optional[str] = None,
-    standard_set: Optional[str] = None,
-) -> List[Standard]:
+    subject: str | None = None,
+    grade_band: str | None = None,
+    standard_set: str | None = None,
+) -> list[Standard]:
     """
     Search standards by code, description, or full text.
 
@@ -585,7 +584,7 @@ def import_custom_standards(
     return bulk_import_standards(session, json_data)
 
 
-def get_subjects(session: Session, standard_set: Optional[str] = None) -> List[str]:
+def get_subjects(session: Session, standard_set: str | None = None) -> list[str]:
     """
     Get distinct subjects from standards.
 
@@ -603,7 +602,7 @@ def get_subjects(session: Session, standard_set: Optional[str] = None) -> List[s
     return sorted([r[0] for r in results if r[0]])
 
 
-def get_grade_bands(session: Session, standard_set: Optional[str] = None) -> List[str]:
+def get_grade_bands(session: Session, standard_set: str | None = None) -> list[str]:
     """
     Get distinct grade bands from standards.
 
@@ -621,7 +620,7 @@ def get_grade_bands(session: Session, standard_set: Optional[str] = None) -> Lis
     return sorted([r[0] for r in results if r[0]])
 
 
-def get_strands(session: Session, subject: Optional[str] = None, standard_set: Optional[str] = None) -> List[str]:
+def get_strands(session: Session, subject: str | None = None, standard_set: str | None = None) -> list[str]:
     """
     Get distinct strands, optionally filtered by subject.
 
@@ -642,7 +641,7 @@ def get_strands(session: Session, subject: Optional[str] = None, standard_set: O
     return sorted([r[0] for r in results if r[0]])
 
 
-def standards_count(session: Session, standard_set: Optional[str] = None) -> int:
+def standards_count(session: Session, standard_set: str | None = None) -> int:
     """
     Get the total number of standards in the database.
 
@@ -659,7 +658,7 @@ def standards_count(session: Session, standard_set: Optional[str] = None) -> int
     return q.count()
 
 
-def get_standard_sets_in_db(session: Session) -> List[Dict]:
+def get_standard_sets_in_db(session: Session) -> list[dict]:
     """
     Get list of standard sets that have been loaded into the database,
     with counts.

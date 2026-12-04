@@ -10,7 +10,8 @@ import json
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any, Callable, Literal, Optional
+from collections.abc import Callable
+from typing import Any, Literal
 
 from quizweaver_client.types import (
     ClassList,
@@ -55,7 +56,7 @@ class Response:
         self.body = body
 
 
-Transport = Callable[[str, str, dict, Optional[bytes]], Response]
+Transport = Callable[[str, str, dict, bytes | None], Response]
 
 
 def urllib_transport(timeout: float = 120.0) -> Transport:

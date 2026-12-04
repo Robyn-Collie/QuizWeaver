@@ -8,7 +8,6 @@ and standards. Uses MockLLMProvider by default for zero-cost development.
 import copy
 import json
 import logging
-from typing import Optional
 
 from sqlalchemy.orm import Session
 
@@ -90,9 +89,9 @@ def generate_rubric(
     session: Session,
     quiz_id: int,
     config: dict,
-    title: Optional[str] = None,
-    provider_name: Optional[str] = None,
-) -> Optional[Rubric]:
+    title: str | None = None,
+    provider_name: str | None = None,
+) -> Rubric | None:
     """Generate a scoring rubric aligned to a quiz's questions and standards.
 
     Args:

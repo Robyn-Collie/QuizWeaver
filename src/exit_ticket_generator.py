@@ -9,7 +9,6 @@ since exit tickets are informal formative assessments.
 import copy
 import json
 import logging
-from typing import Optional
 
 from sqlalchemy.orm import Session
 
@@ -29,12 +28,12 @@ def generate_exit_ticket(
     session: Session,
     class_id: int,
     config: dict,
-    lesson_log_id: Optional[int] = None,
-    topic: Optional[str] = None,
+    lesson_log_id: int | None = None,
+    topic: str | None = None,
     num_questions: int = 3,
-    title: Optional[str] = None,
-    provider_name: Optional[str] = None,
-) -> Optional[Quiz]:
+    title: str | None = None,
+    provider_name: str | None = None,
+) -> Quiz | None:
     """Generate a short exit ticket quiz for formative assessment.
 
     Args:

@@ -8,7 +8,6 @@ using the LLM pipeline. Uses MockLLMProvider by default for zero-cost developmen
 import copy
 import json
 import logging
-from typing import Optional
 
 from sqlalchemy.orm import Session
 
@@ -114,11 +113,11 @@ def generate_study_material(
     class_id: int,
     material_type: str,
     config: dict,
-    quiz_id: Optional[int] = None,
-    topic: Optional[str] = None,
-    title: Optional[str] = None,
-    provider_name: Optional[str] = None,
-) -> Optional[StudySet]:
+    quiz_id: int | None = None,
+    topic: str | None = None,
+    title: str | None = None,
+    provider_name: str | None = None,
+) -> StudySet | None:
     """Generate a StudySet with StudyCards using the LLM pipeline.
 
     Args:

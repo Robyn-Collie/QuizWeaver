@@ -7,7 +7,6 @@ and allowing teacher notes to guide the new question.
 
 import json
 import logging
-from typing import Optional
 
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
@@ -105,7 +104,7 @@ def regenerate_question(
     question_id: int,
     teacher_notes: str,
     config: dict,
-) -> Optional[Question]:
+) -> Question | None:
     """Regenerate a single question using the LLM.
 
     Args:

@@ -19,7 +19,6 @@ import re
 import shutil
 from collections import defaultdict
 from datetime import datetime
-from typing import Dict, List, Optional
 
 import fitz  # PyMuPDF -- already used by src/ingestion.py
 
@@ -38,7 +37,7 @@ SOURCE_DOCUMENTS_DIR = os.path.join(
 # ---------------------------------------------------------------------------
 
 
-def extract_text_by_page(filepath: str) -> List[Dict]:
+def extract_text_by_page(filepath: str) -> list[dict]:
     """Extract text from each page of a PDF with page-level provenance.
 
     Uses PyMuPDF (fitz) for text extraction -- deterministic, no AI.
@@ -79,7 +78,7 @@ def extract_text_by_page(filepath: str) -> List[Dict]:
     return pages
 
 
-def extract_columns_by_page(filepath: str) -> List[Dict]:
+def extract_columns_by_page(filepath: str) -> list[dict]:
     """Extract text from a two-column PDF with column separation.
 
     Uses PyMuPDF bounding box data to separate left and right columns.
@@ -304,7 +303,7 @@ def _clean_text(text: str) -> str:
     return "\n".join(lines)
 
 
-def _extract_bullet_items(lines: List[str]) -> List[str]:
+def _extract_bullet_items(lines: list[str]) -> list[str]:
     """Extract bullet-point items from a list of lines.
 
     Handles multi-line items by joining continuation lines (lines that
@@ -349,7 +348,7 @@ def _extract_bullet_items(lines: List[str]) -> List[str]:
     return items
 
 
-def parse_sol_curriculum_framework(pages_text: List[Dict]) -> List[Dict]:
+def parse_sol_curriculum_framework(pages_text: list[dict]) -> list[dict]:
     """Parse a Virginia SOL Curriculum Framework PDF into structured data.
 
     Deterministic regex-based parser. Finds SOL codes and extracts
@@ -388,7 +387,7 @@ def parse_sol_curriculum_framework(pages_text: List[Dict]) -> List[Dict]:
     return _parse_plain_text(pages_text)
 
 
-def _parse_with_columns(pages_text: List[Dict]) -> List[Dict]:
+def _parse_with_columns(pages_text: list[dict]) -> list[dict]:
     """Parse using column-separated text (preferred for two-column PDFs).
 
     Handles shared pages where one standard ends and another begins.
@@ -403,7 +402,7 @@ def _parse_with_columns(pages_text: List[Dict]) -> List[Dict]:
     as full-width rows between the two-column content sections.
     """
     # Accumulator: code -> {code, page, essential_knowledge: [(text, page)], ...}
-    _accum: Dict[str, Dict] = {}
+    _accum: dict[str, dict] = {}
     active_code = None
 
     # Standard declaration regex
@@ -612,7 +611,7 @@ def _parse_with_columns(pages_text: List[Dict]) -> List[Dict]:
     return result
 
 
-def _extract_column_content(column_text: str, column_type: str) -> List[str]:
+def _extract_column_content(column_text: str, column_type: str) -> list[str]:
     """Extract content items from a single column of text.
 
     Filters out headers, boilerplate, and short fragments.
@@ -674,10 +673,10 @@ def _extract_column_content(column_text: str, column_type: str) -> List[str]:
     return items
 
 
-def _parse_plain_text(pages_text: List[Dict]) -> List[Dict]:
+def _parse_plain_text(pages_text: list[dict]) -> list[dict]:
     """Parse using plain text only (fallback for non-column input)."""
     # Internal accumulator keyed by SOL code
-    _accum: Dict[str, Dict] = {}
+    _accum: dict[str, dict] = {}
 
     for page_info in pages_text:
         page_num = page_info["page"]
@@ -712,7 +711,7 @@ def _parse_plain_text(pages_text: List[Dict]) -> List[Dict]:
                 }
 
         current_section = None
-        section_lines: List[str] = []
+        section_lines: list[str] = []
 
         for line in lines:
             stripped = line.strip()
@@ -770,10 +769,10 @@ def _parse_plain_text(pages_text: List[Dict]) -> List[Dict]:
 
 
 def _flush_section(
-    accum: Dict,
+    accum: dict,
     sol_code: str,
     section_key: str,
-    lines: List[str],
+    lines: list[str],
     page_num: int,
 ) -> None:
     """Flush accumulated section lines into the accumulator.
@@ -896,7 +895,7 @@ def import_from_source_document(
     return updated_count
 
 
-def _find_standard(session, sol_code: str) -> Optional[Standard]:
+def _find_standard(session, sol_code: str) -> Standard | None:
     """Find a Standard by SOL code, trying multiple formats.
 
     Tries: exact match, with "SOL " prefix, without "SOL " prefix.
@@ -947,7 +946,7 @@ def _find_standard(session, sol_code: str) -> Optional[Standard]:
 def _update_standard_json_cache(
     standard: Standard,
     content_type: str,
-    items: List[str],
+    items: list[str],
 ) -> None:
     """Update the JSON cache column on a Standard with new content.
 
@@ -961,7 +960,7 @@ def _update_standard_json_cache(
     """
     # Get existing cached content
     existing_json = getattr(standard, content_type, None)
-    existing_items: List[str] = []
+    existing_items: list[str] = []
     if existing_json:
         try:
             existing_items = json.loads(existing_json)
@@ -994,7 +993,7 @@ def _update_standard_json_cache(
 # ---------------------------------------------------------------------------
 
 
-def get_excerpts_for_standard(session, standard_id: int) -> Dict:
+def get_excerpts_for_standard(session, standard_id: int) -> dict:
     """Return excerpts for a standard, grouped by content_type with provenance.
 
     Args:
@@ -1038,7 +1037,7 @@ def get_excerpts_for_standard(session, standard_id: int) -> Dict:
     return dict(grouped)
 
 
-def get_source_document(session, document_id: int) -> Optional[SourceDocument]:
+def get_source_document(session, document_id: int) -> SourceDocument | None:
     """Fetch a source document by ID.
 
     Args:
@@ -1053,7 +1052,7 @@ def get_source_document(session, document_id: int) -> Optional[SourceDocument]:
 
 def list_source_documents(
     session, standard_set: str = None,
-) -> List[SourceDocument]:
+) -> list[SourceDocument]:
     """List all registered source documents, optionally filtered.
 
     Args:

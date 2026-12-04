@@ -32,8 +32,9 @@ import importlib
 import json
 import logging
 import os
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any
 
 from src.services import SERVICES, RequestContext, ServiceError, load_all
 from src.services.registry import WRITES

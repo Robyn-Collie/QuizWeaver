@@ -9,7 +9,7 @@ multiple-choice, that is a valid configuration choice.
 """
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -18,9 +18,9 @@ VALID_TYPES = {"mc", "tf", "short_answer", "fill_in_blank", "matching", "essay",
 
 
 def pre_validate_questions(
-    questions: List[Dict[str, Any]],
-    teacher_config: Optional[Dict[str, Any]] = None,
-) -> List[Dict[str, Any]]:
+    questions: list[dict[str, Any]],
+    teacher_config: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
     """Validate each question structurally and return per-question results.
 
     Args:
@@ -46,8 +46,8 @@ def pre_validate_questions(
 
     results = []
     for idx, q in enumerate(questions):
-        issues: List[str] = []
-        fact_warnings: List[str] = []
+        issues: list[str] = []
+        fact_warnings: list[str] = []
 
         _check_common_fields(q, issues)
         _check_type_specific(q, issues, fact_warnings)
@@ -74,7 +74,7 @@ def pre_validate_questions(
 # ------------------------------------------------------------------
 
 
-def _check_common_fields(q: Dict[str, Any], issues: List[str]) -> None:
+def _check_common_fields(q: dict[str, Any], issues: list[str]) -> None:
     """Check fields required on every question type."""
     # text must exist and be non-empty
     text = q.get("text")
@@ -96,7 +96,7 @@ def _check_common_fields(q: Dict[str, Any], issues: List[str]) -> None:
         issues.append(f"Unrecognised type '{qtype}'; expected one of {sorted(VALID_TYPES)}")
 
 
-def _check_type_specific(q: Dict[str, Any], issues: List[str], fact_warnings: List[str]) -> None:
+def _check_type_specific(q: dict[str, Any], issues: list[str], fact_warnings: list[str]) -> None:
     """Run type-specific structural and basic fact-consistency checks."""
     qtype = q.get("type")
     if not qtype:
@@ -123,7 +123,7 @@ def _check_type_specific(q: Dict[str, Any], issues: List[str], fact_warnings: Li
     # essay: no additional structural requirements beyond common
 
 
-def _check_mc(q: Dict[str, Any], issues: List[str], fact_warnings: List[str]) -> None:
+def _check_mc(q: dict[str, Any], issues: list[str], fact_warnings: list[str]) -> None:
     """Multiple-choice: 4 options, correct_index in bounds, answer matches."""
     options = q.get("options")
     if not isinstance(options, list):
@@ -146,7 +146,7 @@ def _check_mc(q: Dict[str, Any], issues: List[str], fact_warnings: List[str]) ->
                 fact_warnings.append(f"correct_answer '{ca}' does not match options[{ci}] '{actual}'")
 
 
-def _check_ma(q: Dict[str, Any], issues: List[str]) -> None:
+def _check_ma(q: dict[str, Any], issues: list[str]) -> None:
     """Multiple-answer: options + correct_indices."""
     options = q.get("options")
     if not isinstance(options, list) or len(options) < 2:
@@ -159,7 +159,7 @@ def _check_ma(q: Dict[str, Any], issues: List[str]) -> None:
         issues.append("Some 'correct_indices' are out of bounds")
 
 
-def _check_tf(q: Dict[str, Any], issues: List[str], fact_warnings: List[str]) -> None:
+def _check_tf(q: dict[str, Any], issues: list[str], fact_warnings: list[str]) -> None:
     """True/false: is_true field present; consistency with correct_answer."""
     is_true = q.get("is_true")
     if is_true is None:
@@ -177,14 +177,14 @@ def _check_tf(q: Dict[str, Any], issues: List[str], fact_warnings: List[str]) ->
                     fact_warnings.append(f"is_true={is_true} contradicts correct_answer='{ca}'")
 
 
-def _check_short_answer(q: Dict[str, Any], issues: List[str]) -> None:
+def _check_short_answer(q: dict[str, Any], issues: list[str]) -> None:
     """Short-answer: expected_answer present."""
     ea = q.get("expected_answer")
     if not ea or not str(ea).strip():
         issues.append("Short-answer question missing 'expected_answer'")
 
 
-def _check_fill_in(q: Dict[str, Any], issues: List[str]) -> None:
+def _check_fill_in(q: dict[str, Any], issues: list[str]) -> None:
     """Fill-in-the-blank: text has ___, correct_answer present."""
     text = q.get("text", "")
     if "___" not in str(text):
@@ -194,7 +194,7 @@ def _check_fill_in(q: Dict[str, Any], issues: List[str]) -> None:
         issues.append("Fill-in-the-blank missing 'correct_answer'")
 
 
-def _check_ordering(q: Dict[str, Any], issues: List[str]) -> None:
+def _check_ordering(q: dict[str, Any], issues: list[str]) -> None:
     """Ordering: items list and correct_order present."""
     items = q.get("items")
     if not isinstance(items, list) or len(items) < 2:
@@ -204,7 +204,7 @@ def _check_ordering(q: Dict[str, Any], issues: List[str]) -> None:
         issues.append("Ordering question missing 'correct_order' list")
 
 
-def _check_matching(q: Dict[str, Any], issues: List[str]) -> None:
+def _check_matching(q: dict[str, Any], issues: list[str]) -> None:
     """Matching: must have matches list with term/definition pairs."""
     matches = q.get("matches")
     # Also check alternate data shapes (prompt_items/response_items)
@@ -231,7 +231,7 @@ def _check_matching(q: Dict[str, Any], issues: List[str]) -> None:
         )
 
 
-def _check_cloze(q: Dict[str, Any], issues: List[str]) -> None:
+def _check_cloze(q: dict[str, Any], issues: list[str]) -> None:
     """Cloze: must have 'blanks' list with id/answer, and text with matching {{id}} placeholders."""
     blanks = q.get("blanks")
     if not isinstance(blanks, list) or len(blanks) == 0:
@@ -268,7 +268,7 @@ def _check_cloze(q: Dict[str, Any], issues: List[str]) -> None:
             issues.append(f"Cloze text has placeholders not in blanks: {sorted(extra)}")
 
 
-def _check_stimulus(q: Dict[str, Any], issues: List[str]) -> None:
+def _check_stimulus(q: dict[str, Any], issues: list[str]) -> None:
     """Stimulus/passage: must have stimulus_text and at least one sub-question."""
     stimulus_text = q.get("stimulus_text")
     if not stimulus_text or not str(stimulus_text).strip():

@@ -5,7 +5,6 @@ Provides CRUD operations for teacher classes/blocks and active class switching.
 """
 
 import json
-from typing import List, Optional
 
 import yaml
 from sqlalchemy.orm import Session
@@ -16,9 +15,9 @@ from src.database import Class, LessonLog, Quiz
 def create_class(
     session: Session,
     name: str,
-    grade_level: Optional[str] = None,
-    subject: Optional[str] = None,
-    standards: Optional[List[str]] = None,
+    grade_level: str | None = None,
+    subject: str | None = None,
+    standards: list[str] | None = None,
 ) -> Class:
     """
     Create a new Class record in the database.
@@ -45,7 +44,7 @@ def create_class(
     return new_class
 
 
-def get_class(session: Session, class_id: int) -> Optional[Class]:
+def get_class(session: Session, class_id: int) -> Class | None:
     """
     Fetch a single class by ID.
 
@@ -59,7 +58,7 @@ def get_class(session: Session, class_id: int) -> Optional[Class]:
     return session.query(Class).filter_by(id=class_id).first()
 
 
-def list_classes(session: Session) -> List[dict]:
+def list_classes(session: Session) -> list[dict]:
     """
     Query all classes with lesson and quiz counts.
 
@@ -89,7 +88,7 @@ def list_classes(session: Session) -> List[dict]:
     return result
 
 
-def get_active_class(session: Session, config: dict) -> Optional[Class]:
+def get_active_class(session: Session, config: dict) -> Class | None:
     """
     Get the currently active class based on config.yaml's active_class_id.
 
@@ -136,11 +135,11 @@ def delete_class(session: Session, class_id: int) -> bool:
 def update_class(
     session: Session,
     class_id: int,
-    name: Optional[str] = None,
-    grade_level: Optional[str] = None,
-    subject: Optional[str] = None,
-    standards: Optional[List[str]] = None,
-) -> Optional[Class]:
+    name: str | None = None,
+    grade_level: str | None = None,
+    subject: str | None = None,
+    standards: list[str] | None = None,
+) -> Class | None:
     """
     Update fields on an existing class.
 

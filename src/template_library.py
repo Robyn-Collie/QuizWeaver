@@ -12,7 +12,7 @@ import json
 import logging
 import os
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from src.template_manager import validate_template
 
@@ -31,7 +31,7 @@ def _template_id_from_path(filepath: str) -> str:
     return os.path.splitext(os.path.basename(filepath))[0]
 
 
-def _load_template_file(filepath: str) -> Optional[Dict[str, Any]]:
+def _load_template_file(filepath: str) -> dict[str, Any] | None:
     """Load and parse a single template JSON file.
 
     Returns the parsed dict or None if the file cannot be read/parsed.
@@ -48,7 +48,7 @@ def _load_template_file(filepath: str) -> Optional[Dict[str, Any]]:
         return None
 
 
-def _build_summary(template_id: str, data: Dict[str, Any], source: str) -> Dict[str, Any]:
+def _build_summary(template_id: str, data: dict[str, Any], source: str) -> dict[str, Any]:
     """Build a summary dict from a full template dict."""
     metadata = data.get("metadata", {})
     if isinstance(metadata, str):
@@ -74,7 +74,7 @@ def _build_summary(template_id: str, data: Dict[str, Any], source: str) -> Dict[
 
 def _collect_templates_from_dir(
     directory: str, source: str
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """Scan a directory for .json template files and return summaries."""
     results = []
     if not os.path.isdir(directory):
@@ -97,8 +97,8 @@ def _collect_templates_from_dir(
 
 def list_templates(
     include_builtin: bool = True,
-    user_dir: Optional[str] = None,
-) -> List[Dict[str, Any]]:
+    user_dir: str | None = None,
+) -> list[dict[str, Any]]:
     """List all available templates (built-in + user-uploaded).
 
     Args:
@@ -109,7 +109,7 @@ def list_templates(
     Returns:
         List of template summary dicts sorted by title.
     """
-    templates: List[Dict[str, Any]] = []
+    templates: list[dict[str, Any]] = []
 
     if include_builtin:
         templates.extend(_collect_templates_from_dir(BUILT_IN_TEMPLATES_DIR, "builtin"))
@@ -123,8 +123,8 @@ def list_templates(
 
 def get_template(
     template_id: str,
-    user_dir: Optional[str] = None,
-) -> Optional[Dict[str, Any]]:
+    user_dir: str | None = None,
+) -> dict[str, Any] | None:
     """Load a specific template by ID (filename without .json).
 
     Searches built-in templates first, then user templates.
@@ -164,12 +164,12 @@ def get_template(
 
 
 def search_templates(
-    query: Optional[str] = None,
-    subject: Optional[str] = None,
-    grade_level: Optional[str] = None,
-    tags: Optional[List[str]] = None,
-    user_dir: Optional[str] = None,
-) -> List[Dict[str, Any]]:
+    query: str | None = None,
+    subject: str | None = None,
+    grade_level: str | None = None,
+    tags: list[str] | None = None,
+    user_dir: str | None = None,
+) -> list[dict[str, Any]]:
     """Filter templates by search criteria.
 
     All filters are combined with AND logic. An empty/None filter is ignored.
@@ -223,8 +223,8 @@ def search_templates(
 def get_template_preview(
     template_id: str,
     max_questions: int = 3,
-    user_dir: Optional[str] = None,
-) -> Optional[Dict[str, Any]]:
+    user_dir: str | None = None,
+) -> dict[str, Any] | None:
     """Get a preview of a template (limited questions + metadata).
 
     Args:
@@ -249,7 +249,7 @@ def get_template_preview(
             metadata = {}
 
     # Count question types
-    type_counts: Dict[str, int] = {}
+    type_counts: dict[str, int] = {}
     for q in questions:
         qt = q.get("question_type", "unknown")
         type_counts[qt] = type_counts.get(qt, 0) + 1
@@ -275,8 +275,8 @@ def get_template_preview(
 
 
 def save_user_template(
-    template_data: Dict[str, Any],
-    user_dir: Optional[str] = None,
+    template_data: dict[str, Any],
+    user_dir: str | None = None,
 ) -> tuple:
     """Save a user-contributed template to the user templates directory.
 

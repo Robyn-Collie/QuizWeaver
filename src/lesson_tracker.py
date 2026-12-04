@@ -7,7 +7,7 @@ assumed knowledge depth for each class.
 
 import json
 from datetime import date, timedelta
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -79,7 +79,7 @@ KNOWN_TOPICS = [
 ]
 
 
-def extract_topics(text: str) -> List[str]:
+def extract_topics(text: str) -> list[str]:
     """
     Extract known science topics from text using keyword matching.
 
@@ -101,10 +101,10 @@ def log_lesson(
     session: Session,
     class_id: int,
     content: str,
-    topics: Optional[List[str]] = None,
-    notes: Optional[str] = None,
-    lesson_date: Optional[date] = None,
-    standards_addressed: Optional[List[str]] = None,
+    topics: list[str] | None = None,
+    notes: str | None = None,
+    lesson_date: date | None = None,
+    standards_addressed: list[str] | None = None,
 ) -> LessonLog:
     """
     Create a LessonLog record for a class and update assumed knowledge.
@@ -142,7 +142,7 @@ def log_lesson(
     return lesson
 
 
-def get_recent_lessons(session: Session, class_id: int, days: int = 14) -> List[LessonLog]:
+def get_recent_lessons(session: Session, class_id: int, days: int = 14) -> list[LessonLog]:
     """
     Query lessons from the past N days for a class.
 
@@ -163,7 +163,7 @@ def get_recent_lessons(session: Session, class_id: int, days: int = 14) -> List[
     )
 
 
-def list_lessons(session: Session, class_id: int, filters: Optional[Dict[str, Any]] = None) -> List[LessonLog]:
+def list_lessons(session: Session, class_id: int, filters: dict[str, Any] | None = None) -> list[LessonLog]:
     """
     Query lessons with optional filters.
 
@@ -197,8 +197,8 @@ def list_lessons(session: Session, class_id: int, filters: Optional[Dict[str, An
 
 
 def update_assumed_knowledge(
-    session: Session, class_id: int, topics: List[str], depth_increment: int = 1
-) -> Dict[str, Any]:
+    session: Session, class_id: int, topics: list[str], depth_increment: int = 1
+) -> dict[str, Any]:
     """
     Update assumed knowledge in Class.config JSON.
 
@@ -265,7 +265,7 @@ def delete_lesson(session: Session, lesson_id: int) -> bool:
     return True
 
 
-def get_assumed_knowledge(session: Session, class_id: int) -> Dict[str, Any]:
+def get_assumed_knowledge(session: Session, class_id: int) -> dict[str, Any]:
     """
     Get the assumed knowledge dict for a class.
 
