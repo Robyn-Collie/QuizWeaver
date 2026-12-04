@@ -35,7 +35,7 @@ class ServiceError(Exception):
         self.user_message = user_message
         self.http_status = http_status or ERROR_STATUS[code]
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, str]:
         return {"code": self.code, "message": self.user_message}
 
 

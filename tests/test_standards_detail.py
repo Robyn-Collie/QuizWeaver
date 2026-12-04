@@ -42,18 +42,24 @@ def app_with_standards():
         source="Virginia SOL",
         version="2023",
         standard_set="sol",
-        essential_knowledge=json.dumps([
-            "The cell theory states that all living things are made of cells.",
-            "Cell structures include: cell membrane, nucleus, cytoplasm, mitochondria.",
-        ]),
-        essential_understandings=json.dumps([
-            "The cell is the basic unit of life.",
-            "Plant and animal cells have important differences.",
-        ]),
-        essential_skills=json.dumps([
-            "Compare and contrast plant and animal cells.",
-            "Identify cell organelles and describe their functions.",
-        ]),
+        essential_knowledge=json.dumps(
+            [
+                "The cell theory states that all living things are made of cells.",
+                "Cell structures include: cell membrane, nucleus, cytoplasm, mitochondria.",
+            ]
+        ),
+        essential_understandings=json.dumps(
+            [
+                "The cell is the basic unit of life.",
+                "Plant and animal cells have important differences.",
+            ]
+        ),
+        essential_skills=json.dumps(
+            [
+                "Compare and contrast plant and animal cells.",
+                "Identify cell organelles and describe their functions.",
+            ]
+        ),
     )
 
     # Standard without curriculum content

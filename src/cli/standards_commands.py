@@ -131,9 +131,7 @@ def handle_reload_standards(config, args):
             # Reload all sets that have JSON files on disk
             data_dir = get_data_dir()
             sets_to_load = [
-                key
-                for key, info in STANDARD_SETS.items()
-                if os.path.exists(os.path.join(data_dir, info["file"]))
+                key for key, info in STANDARD_SETS.items() if os.path.exists(os.path.join(data_dir, info["file"]))
             ]
 
         if not sets_to_load:

@@ -7,7 +7,8 @@ They live in the local database and are never sent anywhere.
 from __future__ import annotations
 
 import os
-from typing import Iterable
+from collections.abc import Iterable
+from typing import Any
 
 from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.orm import Session
@@ -110,7 +111,7 @@ def _is_missing_table(exc: Exception) -> bool:
     return "no such table" in msg or ("relation" in msg and "does not exist" in msg)
 
 
-def load_private_terms(config: dict | None) -> tuple[list[str], list[str]]:
+def load_private_terms(config: dict[str, Any] | None) -> tuple[list[str], list[str]]:
     """Read every roster name and never-send term for the guard.
 
     Returns ``([], [])`` when no database is configured, the SQLite file does
@@ -126,7 +127,7 @@ def load_private_terms(config: dict | None) -> tuple[list[str], list[str]]:
     if not database_url and (not db_path or not os.path.exists(db_path)):
         return [], []
 
-    def read_column(session, column) -> list[str]:
+    def read_column(session: Session, column: Any) -> list[str]:
         # Each table is read on its own, so one missing table never hides
         # the other's terms.
         try:

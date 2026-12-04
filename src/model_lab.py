@@ -343,7 +343,7 @@ def run_comparison(
     exp = expectations(pack, settings, grade_level)
     _, unchecked = standard_keywords(pack)
     results = []
-    for letter, name in zip(LETTERS, route_names):
+    for letter, name in zip(LETTERS, route_names, strict=False):
         row = dict(rows[name], letter=letter, estimate=estimate(config, pack, settings, rows[name]))
         say(f"   Route {letter}: {row['label']} ({row['policy']})...")
         result = _run_route(config, pack, settings, row, exp, grade_level, teacher_id)

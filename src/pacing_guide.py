@@ -11,7 +11,7 @@ a range of weeks with associated standards, topics, and assessment types.
 
 import json
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Session, relationship
@@ -156,7 +156,7 @@ def create_pacing_guide(
     session: Session,
     class_id: int,
     title: str,
-    school_year: Optional[str] = None,
+    school_year: str | None = None,
     total_weeks: int = DEFAULT_TOTAL_WEEKS,
 ) -> PacingGuide:
     """Create a new pacing guide for a class.
@@ -194,7 +194,7 @@ def create_pacing_guide(
     return guide
 
 
-def get_pacing_guide(session: Session, guide_id: int) -> Optional[PacingGuide]:
+def get_pacing_guide(session: Session, guide_id: int) -> PacingGuide | None:
     """Get a pacing guide with all its units.
 
     Args:
@@ -207,9 +207,7 @@ def get_pacing_guide(session: Session, guide_id: int) -> Optional[PacingGuide]:
     return session.query(PacingGuide).filter_by(id=guide_id).first()
 
 
-def list_pacing_guides(
-    session: Session, class_id: Optional[int] = None
-) -> List[PacingGuide]:
+def list_pacing_guides(session: Session, class_id: int | None = None) -> list[PacingGuide]:
     """List all pacing guides, optionally filtered by class.
 
     Args:
@@ -243,9 +241,7 @@ def delete_pacing_guide(session: Session, guide_id: int) -> bool:
     return True
 
 
-def update_pacing_guide(
-    session: Session, guide_id: int, **kwargs: Any
-) -> Optional[PacingGuide]:
+def update_pacing_guide(session: Session, guide_id: int, **kwargs: Any) -> PacingGuide | None:
     """Update pacing guide metadata.
 
     Args:
@@ -279,10 +275,10 @@ def add_unit(
     title: str,
     start_week: int,
     end_week: int,
-    standards: Optional[List[str]] = None,
-    topics: Optional[List[str]] = None,
-    assessment_type: Optional[str] = None,
-    notes: Optional[str] = None,
+    standards: list[str] | None = None,
+    topics: list[str] | None = None,
+    assessment_type: str | None = None,
+    notes: str | None = None,
 ) -> PacingGuideUnit:
     """Add a unit to a pacing guide.
 
@@ -314,21 +310,12 @@ def add_unit(
     if end_week < start_week:
         raise ValueError("end_week must be >= start_week.")
     if end_week > guide.total_weeks:
-        raise ValueError(
-            f"end_week ({end_week}) exceeds total_weeks ({guide.total_weeks})."
-        )
+        raise ValueError(f"end_week ({end_week}) exceeds total_weeks ({guide.total_weeks}).")
     if assessment_type and assessment_type not in ASSESSMENT_TYPES:
-        raise ValueError(
-            f"Invalid assessment_type '{assessment_type}'. "
-            f"Valid types: {ASSESSMENT_TYPES}"
-        )
+        raise ValueError(f"Invalid assessment_type '{assessment_type}'. Valid types: {ASSESSMENT_TYPES}")
 
     # Check for week overlap with existing units
-    existing_units = (
-        session.query(PacingGuideUnit)
-        .filter_by(pacing_guide_id=guide_id)
-        .all()
-    )
+    existing_units = session.query(PacingGuideUnit).filter_by(pacing_guide_id=guide_id).all()
     for eu in existing_units:
         if start_week <= eu.end_week and end_week >= eu.start_week:
             raise ValueError(
@@ -353,7 +340,7 @@ def add_unit(
     return unit
 
 
-def update_unit(session: Session, unit_id: int, **kwargs: Any) -> Optional[PacingGuideUnit]:
+def update_unit(session: Session, unit_id: int, **kwargs: Any) -> PacingGuideUnit | None:
     """Update an existing unit.
 
     Args:
@@ -424,8 +411,8 @@ def generate_from_template(
     class_id: int,
     title: str,
     template_name: str,
-    school_year: Optional[str] = None,
-    standards_list: Optional[List[str]] = None,
+    school_year: str | None = None,
+    standards_list: list[str] | None = None,
     total_weeks: int = DEFAULT_TOTAL_WEEKS,
 ) -> PacingGuide:
     """Generate a pacing guide from a preset template.
@@ -449,10 +436,7 @@ def generate_from_template(
         ValueError: If template_name is not recognized.
     """
     if template_name not in PACING_TEMPLATES:
-        raise ValueError(
-            f"Unknown template '{template_name}'. "
-            f"Available: {list(PACING_TEMPLATES.keys())}"
-        )
+        raise ValueError(f"Unknown template '{template_name}'. Available: {list(PACING_TEMPLATES.keys())}")
 
     template = PACING_TEMPLATES[template_name]
     guide = create_pacing_guide(
@@ -512,7 +496,7 @@ def generate_from_template(
     return guide
 
 
-def _distribute_items(items: list, num_buckets: int) -> List[list]:
+def _distribute_items(items: list, num_buckets: int) -> list[list]:
     """Distribute items as evenly as possible across buckets.
 
     Args:
@@ -524,7 +508,7 @@ def _distribute_items(items: list, num_buckets: int) -> List[list]:
     """
     if num_buckets <= 0:
         return []
-    buckets: List[list] = [[] for _ in range(num_buckets)]
+    buckets: list[list] = [[] for _ in range(num_buckets)]
     if not items:
         return buckets
     for i, item in enumerate(items):
@@ -540,8 +524,8 @@ def _distribute_items(items: list, num_buckets: int) -> List[list]:
 def get_current_unit(
     session: Session,
     guide_id: int,
-    current_week: Optional[int] = None,
-) -> Optional[PacingGuideUnit]:
+    current_week: int | None = None,
+) -> PacingGuideUnit | None:
     """Get the unit that corresponds to the current week.
 
     Args:
@@ -557,10 +541,7 @@ def get_current_unit(
         current_week = 1  # Default to first week if not specified
 
     units = (
-        session.query(PacingGuideUnit)
-        .filter_by(pacing_guide_id=guide_id)
-        .order_by(PacingGuideUnit.start_week)
-        .all()
+        session.query(PacingGuideUnit).filter_by(pacing_guide_id=guide_id).order_by(PacingGuideUnit.start_week).all()
     )
     for unit in units:
         if unit.start_week <= current_week <= unit.end_week:
@@ -568,7 +549,7 @@ def get_current_unit(
     return None
 
 
-def get_progress(session: Session, guide_id: int) -> Dict[str, Any]:
+def get_progress(session: Session, guide_id: int) -> dict[str, Any]:
     """Calculate progress for a pacing guide based on lesson logs.
 
     Compares the topics in each unit against logged lesson topics for
@@ -595,10 +576,7 @@ def get_progress(session: Session, guide_id: int) -> Dict[str, Any]:
         }
 
     units = (
-        session.query(PacingGuideUnit)
-        .filter_by(pacing_guide_id=guide_id)
-        .order_by(PacingGuideUnit.unit_number)
-        .all()
+        session.query(PacingGuideUnit).filter_by(pacing_guide_id=guide_id).order_by(PacingGuideUnit.unit_number).all()
     )
 
     if not units:
@@ -610,11 +588,7 @@ def get_progress(session: Session, guide_id: int) -> Dict[str, Any]:
         }
 
     # Get all lesson logs for this class
-    lesson_logs = (
-        session.query(LessonLog)
-        .filter_by(class_id=guide.class_id)
-        .all()
-    )
+    lesson_logs = session.query(LessonLog).filter_by(class_id=guide.class_id).all()
 
     # Collect all taught topics and standards from lesson logs
     taught_topics = set()
@@ -637,12 +611,8 @@ def get_progress(session: Session, guide_id: int) -> Dict[str, Any]:
 
         # A unit is "covered" if at least one of its topics or standards
         # has been taught
-        topic_matches = [
-            t for t in unit_topics if t.lower().strip() in taught_topics
-        ]
-        standard_matches = [
-            s for s in unit_standards if s.strip() in taught_standards
-        ]
+        topic_matches = [t for t in unit_topics if t.lower().strip() in taught_topics]
+        standard_matches = [s for s in unit_standards if s.strip() in taught_standards]
         is_covered = bool(topic_matches or standard_matches)
 
         if is_covered:

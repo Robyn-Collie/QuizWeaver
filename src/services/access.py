@@ -14,6 +14,8 @@ API does not reveal which ids exist.
 
 from __future__ import annotations
 
+from typing import Any
+
 from sqlalchemy import or_
 
 from src.database import Class, Question, Quiz
@@ -30,7 +32,7 @@ def can_access_class(ctx: RequestContext, class_obj: Class | None) -> bool:
     return ctx.teacher_id is not None and owner == ctx.teacher_id
 
 
-def accessible_class_filter(ctx: RequestContext):
+def accessible_class_filter(ctx: RequestContext) -> Any:
     """SQLAlchemy filter on ``Class`` for the classes this caller can see."""
     if ctx.is_local_operator:
         return True
@@ -47,7 +49,7 @@ def accessible_class_ids(ctx: RequestContext) -> list[int]:
     return [row[0] for row in query.all()]
 
 
-def quiz_access_filter(ctx: RequestContext):
+def quiz_access_filter(ctx: RequestContext) -> Any:
     """Filter on ``Quiz``: quizzes in accessible classes, plus class-less quizzes."""
     if ctx.is_local_operator:
         return True

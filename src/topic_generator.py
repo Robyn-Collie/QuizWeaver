@@ -8,7 +8,6 @@ study_generator based on the requested output type.
 
 import json
 import logging
-from typing import List, Optional
 
 from sqlalchemy.orm import Session
 
@@ -23,7 +22,7 @@ logger = logging.getLogger(__name__)
 VALID_OUTPUT_TYPES = ("quiz",) + VALID_MATERIAL_TYPES
 
 
-def get_class_topics(session: Session, class_id: int) -> List[str]:
+def get_class_topics(session: Session, class_id: int) -> list[str]:
     """
     Get all unique topics from a class's lesson history.
 
@@ -51,7 +50,7 @@ def get_class_topics(session: Session, class_id: int) -> List[str]:
     return sorted(topics)
 
 
-def search_topics(session: Session, class_id: int, query: str) -> List[str]:
+def search_topics(session: Session, class_id: int, query: str) -> list[str]:
     """
     Search topics from class lesson history matching a query string.
 
@@ -73,16 +72,16 @@ def search_topics(session: Session, class_id: int, query: str) -> List[str]:
 def generate_from_topics(
     session: Session,
     class_id: int,
-    topics: List[str],
+    topics: list[str],
     output_type: str,
     config: dict,
     num_questions: int = 20,
-    grade_level: Optional[str] = None,
-    sol_standards: Optional[List[str]] = None,
-    cognitive_framework: Optional[str] = None,
-    cognitive_distribution: Optional[dict] = None,
+    grade_level: str | None = None,
+    sol_standards: list[str] | None = None,
+    cognitive_framework: str | None = None,
+    cognitive_distribution: dict | None = None,
     difficulty: int = 3,
-    title: Optional[str] = None,
+    title: str | None = None,
 ):
     """
     Generate quiz or study materials from topics without a source quiz.

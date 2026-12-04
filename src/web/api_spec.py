@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import dataclasses
 import typing
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 from src.services import analysis, classes, privacy, question_bank, quizzes, research, standards, tokens
 from src.services.errors import ERROR_STATUS

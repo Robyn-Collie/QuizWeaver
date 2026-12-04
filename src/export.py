@@ -12,7 +12,7 @@ import os
 import uuid
 import zipfile
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -41,7 +41,7 @@ TYPE_MAP = {
 }
 
 
-def normalize_question(question_obj, index: int) -> Dict[str, Any]:
+def normalize_question(question_obj, index: int) -> dict[str, Any]:
     """Normalize a Question ORM object into a clean dict.
 
     Handles different data shapes from mock vs real LLM providers:
@@ -160,7 +160,7 @@ def _resolve_correct_answer(data: dict, options: list, q_type: str) -> str:
     return ""
 
 
-def _resolve_matches(data: dict) -> List[Dict[str, str]]:
+def _resolve_matches(data: dict) -> list[dict[str, str]]:
     """Resolve matching pairs from various data shapes."""
     # Gemini style: matches = [{term, definition}]
     matches = data.get("matches")
@@ -212,7 +212,7 @@ def _sanitize_filename(title: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-def export_csv(quiz, questions, style_profile: Optional[dict] = None, student_mode: bool = False) -> str:
+def export_csv(quiz, questions, style_profile: dict | None = None, student_mode: bool = False) -> str:
     """Export quiz questions to CSV format.
 
     Args:
@@ -319,7 +319,7 @@ def _format_options_csv(nq: dict) -> str:
 # ---------------------------------------------------------------------------
 
 
-def export_quizizz_csv(quiz, questions, style_profile: Optional[dict] = None) -> str:
+def export_quizizz_csv(quiz, questions, style_profile: dict | None = None) -> str:
     """Export quiz in Quizizz-compatible CSV import format.
 
     Quizizz import format columns:
@@ -420,10 +420,10 @@ def export_quizizz_csv(quiz, questions, style_profile: Optional[dict] = None) ->
 def export_docx(
     quiz,
     questions,
-    style_profile: Optional[dict] = None,
+    style_profile: dict | None = None,
     student_mode: bool = False,
-    image_dir: Optional[str] = None,
-    audio_dir: Optional[str] = None,
+    image_dir: str | None = None,
+    audio_dir: str | None = None,
 ) -> io.BytesIO:
     """Export quiz to a Word document.
 
@@ -519,7 +519,7 @@ def _add_docx_info(doc, quiz, style_profile: dict, student_mode: bool = False):
 
 
 def _add_docx_question(
-    doc, nq: dict, student_mode: bool = False, image_dir: Optional[str] = None, audio_dir: Optional[str] = None
+    doc, nq: dict, student_mode: bool = False, image_dir: str | None = None, audio_dir: str | None = None
 ):
     """Add a single question to the Word document."""
     # Question header: "1. [MC] (5 pts) - Remember"
@@ -1101,10 +1101,10 @@ def _gift_stimulus(title: str, text: str, nq: dict) -> str:
 def export_pdf(
     quiz,
     questions,
-    style_profile: Optional[dict] = None,
+    style_profile: dict | None = None,
     student_mode: bool = False,
-    image_dir: Optional[str] = None,
-    audio_dir: Optional[str] = None,
+    image_dir: str | None = None,
+    audio_dir: str | None = None,
 ) -> io.BytesIO:
     """Export quiz to a PDF document.
 
@@ -1161,7 +1161,9 @@ def export_pdf(
     for i, q in enumerate(questions):
         nq = normalize_question(q, i)
         normalized.append(nq)
-        y = _pdf_draw_question(c, nq, y, width, height, student_mode=student_mode, image_dir=image_dir, audio_dir=audio_dir)
+        y = _pdf_draw_question(
+            c, nq, y, width, height, student_mode=student_mode, image_dir=image_dir, audio_dir=audio_dir
+        )
 
     # --- Answer Key (new page) — teacher mode only ---
     if not student_mode:
@@ -1187,7 +1189,7 @@ def export_pdf(
     return buf
 
 
-def _pdf_info_lines(quiz, style_profile: dict, student_mode: bool = False) -> List[str]:
+def _pdf_info_lines(quiz, style_profile: dict, student_mode: bool = False) -> list[str]:
     """Build info lines for the PDF title area."""
     lines = []
     sol = style_profile.get("sol_standards")
@@ -1228,8 +1230,8 @@ def _pdf_draw_question(
     page_width: float,
     page_height: float,
     student_mode: bool = False,
-    image_dir: Optional[str] = None,
-    audio_dir: Optional[str] = None,
+    image_dir: str | None = None,
+    audio_dir: str | None = None,
 ) -> float:
     """Draw a single question on the PDF canvas. Returns new y position."""
     # Check for page break
@@ -2096,13 +2098,11 @@ def _qti_image_html(image_ref: str) -> str:
     return (
         f"&lt;p&gt;&lt;img src=&quot;%24IMS-CC-FILEBASE%24"
         f"/images/{_xml_escape(image_ref)}&quot; "
-        f'alt=&quot;Question image&quot;/&gt;&lt;/p&gt;'
+        f"alt=&quot;Question image&quot;/&gt;&lt;/p&gt;"
     )
 
 
-def export_qti(
-    quiz, questions, image_dir: Optional[str] = None, audio_dir: Optional[str] = None
-) -> io.BytesIO:
+def export_qti(quiz, questions, image_dir: str | None = None, audio_dir: str | None = None) -> io.BytesIO:
     """Export quiz as a QTI 1.2 ZIP package (Canvas-compatible).
 
     Args:
@@ -2124,9 +2124,9 @@ def export_qti(
     assessment_filename = f"{assessment_id}.xml"
 
     # Track images to bundle (deduplicated, preserving order)
-    image_files: List[str] = []
+    image_files: list[str] = []
     # Track audio files to bundle
-    audio_files: List[str] = []
+    audio_files: list[str] = []
 
     # Build item XML for each question
     item_parts = []
@@ -2197,9 +2197,7 @@ def export_qti(
         item_parts.append(item_xml)
 
     # Assemble assessment XML
-    assessment_xml = _QTI_ASSESSMENT_HEADER.format(
-        assessment_id=assessment_id, title=title
-    )
+    assessment_xml = _QTI_ASSESSMENT_HEADER.format(assessment_id=assessment_id, title=title)
     assessment_xml += "\n".join(item_parts)
     assessment_xml += "\n" + _QTI_ASSESSMENT_FOOTER
 

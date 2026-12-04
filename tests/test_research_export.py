@@ -8,6 +8,7 @@ the minimum-group-size floor, ownership, and the CLI, web and API adapters.
 
 import argparse
 import io
+import itertools
 import json
 import random
 import zipfile
@@ -316,7 +317,7 @@ class TestComplementarySuppression:
         for _ in range(250):
             cells = _random_cells(rng, unit)
             plans = {k: research._chained_plan(cells, unit, k) for k in ks}
-            for low, high in zip(ks, ks[1:]):
+            for low, high in itertools.pairwise(ks):
                 a, b = plans[low], plans[high]
                 if a.whole:
                     assert b.whole

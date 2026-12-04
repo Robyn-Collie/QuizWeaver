@@ -2,7 +2,7 @@ import json
 import logging
 import os
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from src.cognitive_frameworks import BLOOMS_LEVELS, DOK_LEVELS, FRAMEWORK_BLOOMS, get_framework
 from src.cost_tracking import check_rate_limit, estimate_cost, estimate_pipeline_cost, estimate_tokens
@@ -101,7 +101,7 @@ def get_qa_guidelines() -> str:
 
 
 class GeneratorAgent:
-    def __init__(self, config: Dict[str, Any], provider=None):
+    def __init__(self, config: dict[str, Any], provider=None):
         """Initialize the Generator Agent.
 
         Args:
@@ -114,7 +114,7 @@ class GeneratorAgent:
         self.provider = provider or get_provider(config, task="quiz_generation")
         self.base_prompt = load_prompt("generator_prompt.txt")
 
-    def generate(self, context: Dict[str, Any], feedback: Optional[str] = None) -> List[Dict[str, Any]]:
+    def generate(self, context: dict[str, Any], feedback: str | None = None) -> list[dict[str, Any]]:
         """Generate quiz questions based on provided context and optional feedback.
 
         Args:
@@ -289,17 +289,16 @@ The teacher will add or generate the actual image later. Do NOT include "image" 
                             q["correct_index"] = sorted_keys.index(ans)
 
                 # Normalization: Handle correct_answer if options is already a list
-                elif isinstance(q.get("options"), list):
-                    if "correct_index" not in q and "correct_answer" in q:
-                        ans = q["correct_answer"]
-                        # If answer is a string letter "A", "B"...
-                        if isinstance(ans, str) and len(ans) == 1 and ans.isalpha():
-                            idx = ord(ans.upper()) - ord("A")
-                            if 0 <= idx < len(q["options"]):
-                                q["correct_index"] = idx
-                        # If answer is the text of the option
-                        elif ans in q["options"]:
-                            q["correct_index"] = q["options"].index(ans)
+                elif isinstance(q.get("options"), list) and "correct_index" not in q and "correct_answer" in q:
+                    ans = q["correct_answer"]
+                    # If answer is a string letter "A", "B"...
+                    if isinstance(ans, str) and len(ans) == 1 and ans.isalpha():
+                        idx = ord(ans.upper()) - ord("A")
+                        if 0 <= idx < len(q["options"]):
+                            q["correct_index"] = idx
+                    # If answer is the text of the option
+                    elif ans in q["options"]:
+                        q["correct_index"] = q["options"].index(ans)
 
                 # Normalize cognitive level fields
                 if "cognitive_level" not in q:
@@ -365,7 +364,7 @@ The teacher will add or generate the actual image later. Do NOT include "image" 
 
 
 class CriticAgent:
-    def __init__(self, config: Dict[str, Any], provider=None):
+    def __init__(self, config: dict[str, Any], provider=None):
         """Initialize the Critic Agent.
 
         Args:
@@ -380,13 +379,13 @@ class CriticAgent:
 
     def critique(
         self,
-        questions: List[Dict[str, Any]],
+        questions: list[dict[str, Any]],
         guidelines: str,
         content_summary: str,
-        class_context: Optional[Dict[str, Any]] = None,
-        cognitive_config: Optional[Dict[str, Any]] = None,
-        teacher_config: Optional[Dict[str, Any]] = None,
-    ) -> Dict[str, Any]:
+        class_context: dict[str, Any] | None = None,
+        cognitive_config: dict[str, Any] | None = None,
+        teacher_config: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         """Critique generated questions for quality, alignment, and appropriateness.
 
         Returns a structured result with per-question verdicts.
@@ -461,7 +460,7 @@ class CriticAgent:
         return _parse_critic_response(response_text, len(questions))
 
 
-def _parse_critic_response(response_text: str, num_questions: int) -> Dict[str, Any]:
+def _parse_critic_response(response_text: str, num_questions: int) -> dict[str, Any]:
     """Parse the critic's response into a structured result.
 
     Tries structured JSON first, falls back to legacy ``"APPROVED" in text``
@@ -554,7 +553,7 @@ def _parse_critic_response(response_text: str, num_questions: int) -> Dict[str, 
 
 
 class Orchestrator:
-    def __init__(self, config: Dict[str, Any], web_mode: bool = False):
+    def __init__(self, config: dict[str, Any], web_mode: bool = False):
         """Initialize the Orchestrator to coordinate Generator and Critic agents.
 
         Args:
@@ -579,7 +578,7 @@ class Orchestrator:
         self.max_retries = config.get("agent_loop", {}).get("max_retries", 3)
         self.last_metrics = None
 
-    def run(self, context: Dict[str, Any]) -> tuple:
+    def run(self, context: dict[str, Any]) -> tuple:
         """Run the generate-critique feedback loop with per-question granularity.
 
         New flow per attempt:
@@ -631,7 +630,7 @@ class Orchestrator:
                         f"cover worst-case cost (${estimate['estimated_max_cost']:.4f})"
                     )
 
-        approved_questions: List[Dict[str, Any]] = []
+        approved_questions: list[dict[str, Any]] = []
         consecutive_errors = 0
         max_errors = 2  # Abort after this many consecutive transient failures
 
@@ -811,10 +810,10 @@ class Orchestrator:
 
     def _build_metadata(
         self,
-        context: Dict[str, Any],
+        context: dict[str, Any],
         metrics: AgentMetrics,
-        critic_history: List[Dict[str, Any]],
-    ) -> Dict[str, Any]:
+        critic_history: list[dict[str, Any]],
+    ) -> dict[str, Any]:
         """Build the generation metadata dict for Glass Box transparency.
 
         Args:
@@ -916,7 +915,7 @@ def _accumulate_tokens(metrics: AgentMetrics, audit_log_len_before: int) -> None
             metrics.output_tokens += estimate_tokens("x" * response_chars)
 
 
-def _context_pack_from(context: Dict[str, Any]):
+def _context_pack_from(context: dict[str, Any]):
     """The ContextPack in *context* (stored as a dict), or None when generation uses no pack."""
     data = context.get("context_pack")
     if not data:
@@ -926,7 +925,7 @@ def _context_pack_from(context: Dict[str, Any]):
     return ContextPack.from_dict(data) if isinstance(data, dict) else data
 
 
-def _build_class_context_section(context: Dict[str, Any]) -> str:
+def _build_class_context_section(context: dict[str, Any]) -> str:
     """Build the class context section for generator/critic prompts.
 
     If the teacher provided explicit content (topics or content_text), that
@@ -977,7 +976,7 @@ def _build_class_context_section(context: Dict[str, Any]) -> str:
     return "\n".join(parts)
 
 
-def _build_cognitive_section(context: Dict[str, Any]) -> str:
+def _build_cognitive_section(context: dict[str, Any]) -> str:
     """Build the cognitive framework section for the generator prompt."""
     cognitive_section = ""
     cognitive_framework = context.get("cognitive_framework")
@@ -1023,7 +1022,7 @@ def _build_cognitive_section(context: Dict[str, Any]) -> str:
     return cognitive_section
 
 
-def _build_cognitive_validation_section(cognitive_config: Dict[str, Any]) -> str:
+def _build_cognitive_validation_section(cognitive_config: dict[str, Any]) -> str:
     """Build the cognitive validation section for the critic prompt."""
     section = ""
     framework = cognitive_config.get("cognitive_framework")
@@ -1063,7 +1062,7 @@ def _build_cognitive_validation_section(cognitive_config: Dict[str, Any]) -> str
     return section
 
 
-def _build_critic_config(config: Dict[str, Any]) -> Dict[str, Any]:
+def _build_critic_config(config: dict[str, Any]) -> dict[str, Any]:
     """Build a config dict for the critic agent.
 
     If ``config["llm"]["critic"]["provider"]`` is set, returns a new config
@@ -1087,7 +1086,7 @@ def _build_critic_config(config: Dict[str, Any]) -> Dict[str, Any]:
     return critic_config
 
 
-def _extract_teacher_config(context: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def _extract_teacher_config(context: dict[str, Any]) -> dict[str, Any] | None:
     """Extract teacher configuration from the generation context.
 
     Pulls ``allowed_types`` from the context's question_types list (independent

@@ -7,7 +7,7 @@ accidental overspending when using real LLM providers.
 
 import os
 from datetime import date, datetime
-from typing import Any, Dict, Optional, Tuple
+from typing import Any
 
 # Pricing table (per 1M tokens) for known models
 MODEL_PRICING = {
@@ -48,7 +48,7 @@ def log_api_call(
     model: str,
     input_tokens: int,
     output_tokens: int,
-    cost: Optional[float] = None,
+    cost: float | None = None,
     log_file: str = DEFAULT_LOG_FILE,
 ) -> bool:
     """
@@ -80,7 +80,7 @@ def log_api_call(
         return False
 
 
-def get_cost_summary(log_file: str = DEFAULT_LOG_FILE) -> Dict[str, Any]:
+def get_cost_summary(log_file: str = DEFAULT_LOG_FILE) -> dict[str, Any]:
     """
     Read and aggregate costs from the log file.
 
@@ -148,7 +148,7 @@ def get_cost_summary(log_file: str = DEFAULT_LOG_FILE) -> Dict[str, Any]:
     return summary
 
 
-def check_rate_limit(config: dict, log_file: str = DEFAULT_LOG_FILE) -> Tuple[bool, int, float]:
+def check_rate_limit(config: dict, log_file: str = DEFAULT_LOG_FILE) -> tuple[bool, int, float]:
     """
     Check if rate limits have been exceeded.
 
@@ -226,7 +226,7 @@ def summarize_lesson_context(lesson_logs: list, assumed_knowledge: dict, max_cha
     return summary
 
 
-def estimate_pipeline_cost(config: dict, max_retries: int = 3) -> Dict[str, Any]:
+def estimate_pipeline_cost(config: dict, max_retries: int = 3) -> dict[str, Any]:
     """
     Estimate the cost of running the full agent pipeline.
 
@@ -285,9 +285,9 @@ def estimate_pipeline_cost(config: dict, max_retries: int = 3) -> Dict[str, Any]
 
 def get_monthly_total(
     log_file: str = DEFAULT_LOG_FILE,
-    year: Optional[int] = None,
-    month: Optional[int] = None,
-) -> Dict[str, Any]:
+    year: int | None = None,
+    month: int | None = None,
+) -> dict[str, Any]:
     """
     Get cost totals for a specific month.
 
@@ -332,7 +332,7 @@ def get_monthly_total(
     return result
 
 
-def check_budget(config: dict, log_file: str = DEFAULT_LOG_FILE) -> Dict[str, Any]:
+def check_budget(config: dict, log_file: str = DEFAULT_LOG_FILE) -> dict[str, Any]:
     """
     Check monthly budget status.
 
@@ -372,7 +372,7 @@ def check_budget(config: dict, log_file: str = DEFAULT_LOG_FILE) -> Dict[str, An
     }
 
 
-def format_cost_report(stats: Dict[str, Any]) -> str:
+def format_cost_report(stats: dict[str, Any]) -> str:
     """
     Format cost summary stats for CLI display.
 

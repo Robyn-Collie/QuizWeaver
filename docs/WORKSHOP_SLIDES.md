@@ -100,13 +100,13 @@ response = provider.generate(prompt, system_prompt)
 **2. Approval Gate for Real APIs**
 ```python
 def get_provider(config):
-    if config['llm']['provider'] == 'mock':
+    if config["llm"]["provider"] == "mock":
         return MockLLMProvider()
 
     # Warn user and require explicit approval
     print("WARNING: Real API calls will incur costs")
     print(f"Estimated cost: ${estimate_cost(operation)}")
-    if input("Proceed? (yes/no): ").lower() != 'yes':
+    if input("Proceed? (yes/no): ").lower() != "yes":
         return MockLLMProvider()  # Fall back to mock
 
     return GeminiProvider(config)
@@ -1231,45 +1231,42 @@ QuizWeaver Database Schema (SQLite):
 ```python
 # Cost estimation before API calls
 
-def estimate_cost(provider: str, operation: str,
-                  question_count: int = 10) -> float:
+
+def estimate_cost(provider: str, operation: str, question_count: int = 10) -> float:
     """
     Estimate cost before making real API calls.
     """
     COSTS = {
-        'gemini': {
-            'analyst': 0.002,    # $0.002 per call
-            'generator': 0.005,  # $0.005 per 10 questions
-            'critic': 0.003      # $0.003 per 10 questions
+        "gemini": {
+            "analyst": 0.002,  # $0.002 per call
+            "generator": 0.005,  # $0.005 per 10 questions
+            "critic": 0.003,  # $0.003 per 10 questions
         },
-        'vertexai': {
-            'analyst': 0.003,
-            'generator': 0.008,
-            'critic': 0.005
-        }
+        "vertexai": {"analyst": 0.003, "generator": 0.008, "critic": 0.005},
     }
 
-    if provider == 'mock':
+    if provider == "mock":
         return 0.0
 
     # Calculate based on operation type
-    if operation == 'quiz_generation':
-        analyst_cost = COSTS[provider]['analyst']
-        generator_cost = COSTS[provider]['generator'] * (question_count / 10)
-        critic_cost = COSTS[provider]['critic'] * (question_count / 10)
+    if operation == "quiz_generation":
+        analyst_cost = COSTS[provider]["analyst"]
+        generator_cost = COSTS[provider]["generator"] * (question_count / 10)
+        critic_cost = COSTS[provider]["critic"] * (question_count / 10)
         return analyst_cost + generator_cost + critic_cost
 
     return COSTS[provider].get(operation, 0.01)
 
+
 # Usage example
-estimated = estimate_cost('gemini', 'quiz_generation', 20)
+estimated = estimate_cost("gemini", "quiz_generation", 20)
 print(f"Estimated cost: ${estimated:.3f}")
 
 if estimated > DAILY_LIMIT:
     print(f"[FAIL] Cost exceeds daily limit of ${DAILY_LIMIT}")
     return None
 
-if input("Proceed? (yes/no): ").lower() != 'yes':
+if input("Proceed? (yes/no): ").lower() != "yes":
     print("Falling back to MockLLMProvider")
     provider = MockLLMProvider()
 ```
@@ -1313,14 +1310,12 @@ Test Patterns:
 2. Mock Provider Pattern:
    ```python
    def test_quiz_generation():
-       config = {'llm': {'provider': 'mock'}}
+       config = {"llm": {"provider": "mock"}}
        provider = get_provider(config)
 
        assert isinstance(provider, MockLLMProvider)
 
-       quiz = generate_quiz(
-           session, class_id=1, config=config
-       )
+       quiz = generate_quiz(session, class_id=1, config=config)
 
        assert quiz is not None
        assert quiz.question_count > 0
@@ -1330,13 +1325,11 @@ Test Patterns:
    ```python
    @pytest.fixture
    def sample_class(session):
-       cls = Class(
-           name="Test Class",
-           schedule="MWF 10:00"
-       )
+       cls = Class(name="Test Class", schedule="MWF 10:00")
        session.add(cls)
        session.commit()
        return cls
+
 
    def test_with_class(session, sample_class):
        assert sample_class.id is not None

@@ -11,7 +11,6 @@ Run tests with: python -m pytest tests/test_quiz_generator.py -v
 import copy
 import json
 import logging
-from typing import List, Optional
 
 from sqlalchemy.orm import Session
 
@@ -29,17 +28,17 @@ def generate_quiz(
     class_id: int,
     config: dict,
     num_questions: int = 20,
-    grade_level: Optional[str] = None,
-    sol_standards: Optional[List[str]] = None,
-    cognitive_framework: Optional[str] = None,
-    cognitive_distribution: Optional[dict] = None,
+    grade_level: str | None = None,
+    sol_standards: list[str] | None = None,
+    cognitive_framework: str | None = None,
+    cognitive_distribution: dict | None = None,
     difficulty: int = 3,
-    provider_name: Optional[str] = None,
+    provider_name: str | None = None,
     topics: str = "",
     content_text: str = "",
-    question_types: Optional[List[str]] = None,
-    context_pack_id: Optional[int] = None,
-) -> Optional[Quiz]:
+    question_types: list[str] | None = None,
+    context_pack_id: int | None = None,
+) -> Quiz | None:
     """
     Generate a quiz for a given class using the agentic pipeline.
 

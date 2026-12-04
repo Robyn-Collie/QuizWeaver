@@ -266,7 +266,7 @@ def check_structure(questions: list[dict], allowed_types: list[str] | None) -> d
     schema_ok = 0
     key_ok = 0
     issues: list[str] = []
-    for r, q in zip(results, questions):
+    for r, q in zip(results, questions, strict=True):
         own = r["issues"]
         if not own:
             schema_ok += 1

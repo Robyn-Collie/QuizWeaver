@@ -61,7 +61,7 @@ def _print_pack(pack, config):
     print(f"Context pack: {pack.name}" + (f" (ID: {pack.id})" if pack.id else " (draft, not saved)"))
     if route:
         print(f"   Route: {route['label']} ({route['policy']}{', no cost' if route['free'] else ''})")
-    for row, piece in zip(totals["pieces"], pack.pieces):
+    for row, piece in zip(totals["pieces"], pack.pieces, strict=True):
         state = "sent" if row["sent"] else ("empty" if piece.included else "excluded")
         print(f"\n[{state}] {row['label']}: ~{row['tokens']} tokens, ${row['cost']:.5f} per request")
         print(f"   Why: {row['why']}")

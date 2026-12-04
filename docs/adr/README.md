@@ -15,5 +15,6 @@ decided, why, and which options were rejected, so the reasoning survives after t
 | [0008](0008-optional-oauth.md) | Optional OAuth sign-in with Google and Microsoft | Accepted |
 | [0009](0009-research-export.md) | Aggregate-only research export with minimum group size and complementary suppression | Accepted |
 | [0010](0010-model-lab.md) | Model Lab: the same context pack on two or three routes side by side | Accepted |
+| [0011](0011-modernize-tooling.md) | Modern tooling: ruff, mypy on the core modules, uv with hashed locks | Accepted |
 
 New ADRs copy the shape of 0001: Context, Decision, Options rejected, Consequences.
