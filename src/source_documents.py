@@ -450,10 +450,7 @@ def _parse_with_columns(pages_text: List[Dict]) -> List[Dict]:
                     # Split columns at the declaration boundary using line count
                     pre_lines = pre_text.count("\n")
                     total_lines = full_text.count("\n")
-                    if total_lines > 0:
-                        ratio = pre_lines / total_lines
-                    else:
-                        ratio = 0.5
+                    ratio = pre_lines / total_lines if total_lines > 0 else 0.5
 
                     # Split left and right columns proportionally
                     left_lines = left_text.split("\n")
@@ -787,7 +784,7 @@ def _flush_section(
     items = _extract_bullet_items(lines)
     if not items:
         # If no bullet items found, treat non-empty lines as content
-        joined = " ".join(l for l in lines if l.strip())
+        joined = " ".join(line for line in lines if line.strip())
         if joined.strip():
             items = [joined.strip()]
 

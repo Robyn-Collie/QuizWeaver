@@ -289,16 +289,15 @@ The teacher will add or generate the actual image later. Do NOT include "image" 
                             q["correct_index"] = sorted_keys.index(ans)
 
                 # Normalization: Handle correct_answer if options is already a list
-                elif isinstance(q.get("options"), list):
-                    if "correct_index" not in q and "correct_answer" in q:
-                        ans = q["correct_answer"]
-                        # If answer is a string letter "A", "B"...
-                        if isinstance(ans, str) and len(ans) == 1 and ans.isalpha():
-                            idx = ord(ans.upper()) - ord("A")
-                            if 0 <= idx < len(q["options"]):
-                                q["correct_index"] = idx
-                        # If answer is the text of the option
-                        elif ans in q["options"]:
+                elif isinstance(q.get("options"), list) and "correct_index" not in q and "correct_answer" in q:
+                    ans = q["correct_answer"]
+                    # If answer is a string letter "A", "B"...
+                    if isinstance(ans, str) and len(ans) == 1 and ans.isalpha():
+                        idx = ord(ans.upper()) - ord("A")
+                        if 0 <= idx < len(q["options"]):
+                            q["correct_index"] = idx
+                    # If answer is the text of the option
+                    elif ans in q["options"]:
                             q["correct_index"] = q["options"].index(ans)
 
                 # Normalize cognitive level fields

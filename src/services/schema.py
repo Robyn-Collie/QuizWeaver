@@ -40,7 +40,7 @@ def _is_optional(tp) -> tuple[bool, Any]:
     if origin is Union or (hasattr(types, "UnionType") and origin is types.UnionType):
         args = [a for a in typing.get_args(tp) if a is not type(None)]
         if len(args) != len(typing.get_args(tp)):
-            return True, args[0] if len(args) == 1 else Union[tuple(args)]
+            return True, args[0] if len(args) == 1 else Union[tuple(args)]  # noqa: UP007 -- built at runtime from a tuple; X | Y needs two operands
     return False, tp
 
 

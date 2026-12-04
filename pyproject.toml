@@ -6,12 +6,17 @@ requires-python = ">=3.10"
 license = {text = "MIT"}
 
 [tool.ruff]
-target-version = "py39"
+target-version = "py310"
 line-length = 120
 
 [tool.ruff.lint]
+# E/W pycodestyle, F pyflakes, I isort, UP pyupgrade (to the py310 target),
+# B bugbear, SIM simplify. E501 is left to the formatter (some long strings
+# and URLs cannot wrap); SIM105 (contextlib.suppress) and SIM115 (open
+# without a context manager, used for files handed to other code) are
+# style preferences this codebase does not follow.
 select = ["E", "F", "W", "I", "UP", "B", "SIM"]
-ignore = ["E501", "UP006", "UP035", "SIM105", "SIM115"]
+ignore = ["E501", "SIM105", "SIM115"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["E501", "B007", "B011", "B017", "B904", "E722", "E741", "F841", "SIM117", "SIM221"]

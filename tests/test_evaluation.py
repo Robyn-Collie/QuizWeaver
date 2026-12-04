@@ -202,7 +202,7 @@ class TestScoreQuiz:
 
     def test_dok_levels_by_name(self):
         quiz = good_quiz()
-        for q, name in zip(quiz, ["Recall", "Skill/Concept", "Skill/Concept", "Strategic Thinking"]):
+        for q, name in zip(quiz, ["Recall", "Skill/Concept", "Skill/Concept", "Strategic Thinking"], strict=True):
             q.pop("cognitive_level_number")
             q["cognitive_framework"] = "dok"
             q["cognitive_level"] = name
