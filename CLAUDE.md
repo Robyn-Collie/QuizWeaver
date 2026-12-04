@@ -176,7 +176,7 @@ If the change is meant to move the scores, refresh the baseline in the same PR (
 ## Repository Conventions
 
 ### File organization
-- Documentation `.md` files go in `docs/`. Never create `.md` files at the repo root (exceptions: `README.md`, `CLAUDE.md`, `LICENSE`, `CHANGELOG.md`).
+- Documentation `.md` files go in `docs/`. Never create `.md` files at the repo root (exceptions: `README.md`, `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, `LICENSE`).
 - Launchers (`run.bat`, `run.sh`) stay at the root; utility scripts go in `scripts/`.
 - Archive finished planning material to `archive/`.
 - Binary content (PDFs, DOCX, images) stays out of git.
