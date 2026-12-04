@@ -29,6 +29,16 @@
 
             <button type="submit" class="btn btn-primary">Sign In</button>
         </form>
+
+        {% if oauth_providers %}
+        <div class="oauth-signin" style="margin-top: 1.5rem;">
+            <p class="login-subtitle">or</p>
+            {% for name, label in oauth_providers %}
+            <a class="btn btn-secondary" style="display:block; margin-top: 0.5rem;"
+               href="{{ url_for('auth.oauth_login', provider=name, next=request.args.get('next', '')) }}">Sign in with {{ label }}</a>
+            {% endfor %}
+        </div>
+        {% endif %}
     </div>
 </div>
 {% endblock %}

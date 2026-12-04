@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
 from src.database import Question, Quiz
-from src.llm_provider import get_provider
+from src.llm_provider import ProviderError, get_provider
 
 logger = logging.getLogger(__name__)
 
@@ -45,15 +45,14 @@ def normalize_question_data(q: dict) -> dict:
             ans = str(q["correct_answer"]).upper()
             if ans in sorted_keys:
                 q["correct_index"] = sorted_keys.index(ans)
-    elif isinstance(q.get("options"), list):
-        if "correct_index" not in q and "correct_answer" in q:
-            ans = q["correct_answer"]
-            if isinstance(ans, str) and len(ans) == 1 and ans.isalpha():
-                idx = ord(ans.upper()) - ord("A")
-                if 0 <= idx < len(q["options"]):
-                    q["correct_index"] = idx
-            elif ans in q["options"]:
-                q["correct_index"] = q["options"].index(ans)
+    elif isinstance(q.get("options"), list) and "correct_index" not in q and "correct_answer" in q:
+        ans = q["correct_answer"]
+        if isinstance(ans, str) and len(ans) == 1 and ans.isalpha():
+            idx = ord(ans.upper()) - ord("A")
+            if 0 <= idx < len(q["options"]):
+                q["correct_index"] = idx
+        elif ans in q["options"]:
+            q["correct_index"] = q["options"].index(ans)
 
     # Map LLM-style question_type to internal type
     if "type" not in q and "question_type" in q:
@@ -179,6 +178,10 @@ Return ONLY the JSON object, no markdown.
     try:
         provider = get_provider(regen_config, web_mode=True, task="question_regen")
         response_text = provider.generate([prompt], json_mode=True)
+    except ProviderError:
+        # Policy refusals, budget caps and provider failures carry a
+        # teacher-facing message; let the caller show it.
+        raise
     except Exception as e:
         logger.error("regenerate_question: LLM call failed: %s", e)
         return None

@@ -1,5 +1,6 @@
 import argparse
 import os
+import sys
 from datetime import date, datetime
 
 import yaml
@@ -545,6 +546,10 @@ def handle_cost_summary(config, args):
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "mcp":
+        # MCP clients start servers from any folder; config.yaml, .env and the
+        # database path are relative to the QuizWeaver folder.
+        os.chdir(os.path.dirname(os.path.abspath(__file__)))
     load_dotenv()
     try:
         with open("config.yaml") as f:
@@ -613,14 +618,17 @@ def main():
     from src.cli.context_pack_commands import register_context_pack_commands
     from src.cli.eval_commands import register_eval_commands
     from src.cli.lesson_plan_commands import register_lesson_plan_commands
+    from src.cli.mcp_commands import register_mcp_commands
     from src.cli.model_lab_commands import register_model_lab_commands
     from src.cli.privacy_commands import register_privacy_commands
     from src.cli.provider_commands import register_provider_commands
     from src.cli.quiz_commands import register_quiz_commands
+    from src.cli.research_commands import register_research_commands
     from src.cli.rubric_commands import register_rubric_commands
     from src.cli.standards_commands import register_standards_commands
     from src.cli.study_commands import register_study_commands
     from src.cli.template_commands import register_template_commands
+    from src.cli.tools_commands import register_tools_commands
     from src.cli.topic_commands import register_topic_commands
     from src.cli.user_commands import register_user_commands
     from src.cli.variant_commands import register_variant_commands
@@ -638,8 +646,11 @@ def main():
     register_variant_commands(subparsers)
     register_topic_commands(subparsers)
     register_privacy_commands(subparsers)
+    register_tools_commands(subparsers)
     register_context_pack_commands(subparsers)
     register_eval_commands(subparsers)
+    register_mcp_commands(subparsers)
+    register_research_commands(subparsers)
     register_model_lab_commands(subparsers)
 
     args = parser.parse_args()
@@ -744,10 +755,39 @@ def main():
             "privacy-check": privacy_commands.handle_privacy_check,
         }[args.command]
         handler(config, args)
+    elif args.command in ("generate-quiz", "regenerate-question", "quiz-levels"):
+        from src.cli import quiz_commands
+
+        handler = {
+            "generate-quiz": quiz_commands.handle_generate_quiz,
+            "regenerate-question": quiz_commands.handle_regenerate_question,
+            "quiz-levels": quiz_commands.handle_quiz_levels,
+        }[args.command]
+        handler(config, args)
+    elif args.command in ("readability", "search-bank", "api-token", "oauth-links"):
+        from src.cli import tools_commands
+
+        handler = {
+            "readability": tools_commands.handle_readability,
+            "search-bank": tools_commands.handle_search_bank,
+            "api-token": tools_commands.handle_api_token,
+            "oauth-links": tools_commands.handle_oauth_links,
+        }[args.command]
+        handler(config, args)
+    elif args.command == "lookup-standard":
+        from src.cli.standards_commands import handle_lookup_standard
+
+        handle_lookup_standard(config, args)
     elif args.command == "context-pack":
         from src.cli.context_pack_commands import handle_context_pack
 
         handle_context_pack(config, args)
+    elif args.command == "mcp":
+        from src.cli.mcp_commands import handle_mcp
+
+        exit_code = handle_mcp(config, args)
+        if exit_code:
+            raise SystemExit(exit_code)
     elif args.command == "model-lab":
         from src.cli.model_lab_commands import handle_model_lab
 
@@ -786,6 +826,10 @@ def main():
         from src.cli.user_commands import handle_add_user
 
         handle_add_user(config, args)
+    elif args.command == "research-export":
+        from src.cli.research_commands import handle_research_export
+
+        handle_research_export(config, args)
 
 
 if __name__ == "__main__":

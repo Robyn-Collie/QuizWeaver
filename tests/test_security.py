@@ -322,7 +322,7 @@ class TestErrorMessageSanitization:
         """Non-numeric num_questions should not crash the server."""
         from unittest.mock import patch
 
-        with patch("src.web.blueprints.quizzes.generate_quiz") as mock_gen:
+        with patch("src.quiz_generator.generate_quiz") as mock_gen:
             mock_gen.return_value = None
             resp = csrf_client.post(
                 "/classes/1/generate",
@@ -339,8 +339,8 @@ class TestErrorMessageSanitization:
         from unittest.mock import patch
 
         with (
-            patch("src.web.blueprints.quizzes.generate_quiz") as mock_gen,
-            patch("src.web.blueprints.quizzes.get_class") as mock_class,
+            patch("src.quiz_generator.generate_quiz") as mock_gen,
+            patch("src.services.access.require_class") as mock_class,
         ):
             mock_class.return_value = type("C", (), {"name": "Test", "id": 1})()
             mock_gen.return_value = None
@@ -490,6 +490,127 @@ class TestSourceDocumentUploadCSRF:
         assert resp.status_code in (400, 404)
 
 
+class TestServiceLayerSecurity:
+    """Class-section ownership on web routes, and the API token page (ADR 0003, ADR 0006)."""
+
+    @pytest.fixture
+    def two_teachers(self, secure_app_with_user):
+        from src.database import Class, Quiz, User
+
+        session = get_session(secure_app_with_user.config["DB_ENGINE"])
+        create_user(session, "otherteacher", "securepass98")
+        other = session.query(User).filter_by(username="otherteacher").one()
+        cls = Class(name="Other class", standards="[]", config="{}", owner_id=other.id)
+        session.add(cls)
+        session.commit()
+        quiz = Quiz(title="Other quiz", class_id=cls.id, status="generated", style_profile="{}")
+        session.add(quiz)
+        session.commit()
+        ids = {"class": cls.id, "quiz": quiz.id, "other": other.id}
+        session.close()
+        return ids
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "/classes/{class}",
+            "/classes/{class}/roster",
+            "/classes/{class}/generate",
+            "/classes/{class}/quizzes",
+            "/quizzes/{quiz}",
+            "/quizzes/{quiz}/export/csv",
+        ],
+    )
+    def test_other_teachers_class_pages_are_404(self, csrf_client, two_teachers, path):
+        assert csrf_client.get(path.format(**two_teachers)).status_code == 404
+
+    def test_other_teachers_class_not_listed(self, csrf_client, two_teachers):
+        assert b"Other class" not in csrf_client.get("/classes").data
+        assert b"Other quiz" not in csrf_client.get("/quizzes").data
+
+    def test_owner_can_open_own_class(self, secure_app_with_user, two_teachers):
+        client = secure_app_with_user.test_client()
+        with client.session_transaction() as sess:
+            sess["logged_in"] = True
+            sess["user_id"] = two_teachers["other"]
+        assert client.get(f"/quizzes/{two_teachers['quiz']}").status_code == 200
+
+    def test_api_tokens_page_requires_login(self, secure_app_with_user):
+        assert secure_app_with_user.test_client().get("/settings/api-tokens").status_code == 303
+
+    @pytest.mark.parametrize("path", ["/settings/research", "/settings/research/download?format=csv"])
+    def test_research_export_requires_login(self, secure_app_with_user, path):
+        assert secure_app_with_user.test_client().get(path).status_code == 303
+
+    def test_research_export_leaves_out_other_teachers_class(self, csrf_client, two_teachers):
+        html = csrf_client.get("/settings/research").get_data(as_text=True)
+        assert "Other class" not in html and "Other quiz" not in html
+
+    def test_api_tokens_post_requires_csrf(self, secure_app_with_user):
+        client = secure_app_with_user.test_client()
+        with client.session_transaction() as sess:
+            sess["logged_in"] = True
+            sess["user_id"] = 1
+        assert client.post("/settings/api-tokens", data={"name": "x"}).status_code == 400
+
+    def test_new_token_shown_once_and_not_cached(self, csrf_client):
+        import re
+
+        resp = csrf_client.post("/settings/api-tokens", data={"action": "create", "name": "laptop", "scope": "write"})
+        html = resp.get_data(as_text=True)
+        assert resp.headers["Cache-Control"] == "no-store"
+        secret = re.search(r"(qw_[A-Za-z0-9_\-]{20,})", html).group(1)
+        assert secret not in csrf_client.get("/settings/api-tokens").get_data(as_text=True)
+
+    def test_revoke_only_own_tokens(self, csrf_client, two_teachers, secure_app_with_user):
+        from src.database import ApiToken
+        from src.services import RequestContext
+        from src.services import tokens as token_services
+
+        session = get_session(secure_app_with_user.config["DB_ENGINE"])
+        ctx = RequestContext(teacher_id=two_teachers["other"], session=session, config={}, source="web")
+        created = token_services.create_token(ctx, token_services.CreateTokenRequest(name="theirs"))
+        session.close()
+        csrf_client.post("/settings/api-tokens", data={"action": "revoke", "token_id": created.details.id})
+        session = get_session(secure_app_with_user.config["DB_ENGINE"])
+        assert session.get(ApiToken, created.details.id).revoked_at is None
+        session.close()
+
+
+class TestReviewFixSecurity:
+    def test_lesson_delete_checks_the_lesson_belongs_to_the_class(self, csrf_client, secure_app_with_user):
+        from src.database import Class, LessonLog
+
+        session = get_session(secure_app_with_user.config["DB_ENGINE"])
+        mine = Class(name="Mine", standards="[]", config="{}", owner_id=1)
+        other = Class(name="Theirs", standards="[]", config="{}", owner_id=None)
+        session.add_all([mine, other])
+        session.commit()
+        lesson = LessonLog(class_id=other.id, content="Lesson in another class", topics="[]")
+        session.add(lesson)
+        session.commit()
+        ids = (mine.id, lesson.id)
+        session.close()
+
+        resp = csrf_client.post(f"/classes/{ids[0]}/lessons/{ids[1]}/delete")
+        assert resp.status_code == 404
+        session = get_session(secure_app_with_user.config["DB_ENGINE"])
+        assert session.get(LessonLog, ids[1]) is not None
+        session.close()
+
+    def test_web_student_gift_export_is_400_not_full_answers(self, csrf_client, secure_app_with_user):
+        from src.database import Quiz
+
+        session = get_session(secure_app_with_user.config["DB_ENGINE"])
+        quiz = Quiz(title="Q", status="generated", style_profile="{}")
+        session.add(quiz)
+        session.commit()
+        quiz_id = quiz.id
+        session.close()
+        assert csrf_client.get(f"/quizzes/{quiz_id}/export/gift?student=1").status_code == 400
+        assert csrf_client.get(f"/quizzes/{quiz_id}/export/gift").status_code == 200
+
+
 class TestContextPackSecurity:
     """Context Builder routes (ADR 0004): CSRF, login, and class scoping."""
 
@@ -531,6 +652,124 @@ class TestContextPackSecurity:
         client = secure_app_with_user.test_client()
         assert client.get(f"/classes/{class_id}/context-packs").status_code == 303
         assert client.get(f"/classes/{class_id}/context-packs/new").status_code == 303
+
+
+class TestContextPackOwnership:
+    """Context packs follow class-section ownership (ADR 0004, ADR 0006)."""
+
+    @pytest.fixture
+    def other_pack(self, secure_app_with_user):
+        from src.context_pack import draft_pack, save_pack
+        from src.database import Class, User
+
+        session = get_session(secure_app_with_user.config["DB_ENGINE"])
+        create_user(session, "packowner", "securepass97")
+        owner = session.query(User).filter_by(username="packowner").one()
+        theirs = Class(name="Their class", grade_level="7th Grade", standards="[]", config="{}", owner_id=owner.id)
+        mine = Class(name="My class", grade_level="7th Grade", standards="[]", config="{}", owner_id=1)
+        session.add_all([theirs, mine])
+        session.commit()
+        pack = save_pack(session, draft_pack(session, theirs.id, name="Their pack"))
+        ids = {"class": theirs.id, "pack": pack.id, "mine": mine.id}
+        session.close()
+        return ids
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "/classes/{class}/context-packs",
+            "/classes/{class}/context-packs/new",
+            "/classes/{class}/context-packs/{pack}",
+            "/classes/{class}/model-lab",
+            "/classes/{class}/model-lab?pack_id={pack}",
+        ],
+    )
+    def test_other_teachers_pack_pages_are_404(self, csrf_client, other_pack, path):
+        assert csrf_client.get(path.format(**other_pack)).status_code == 404
+
+    def test_other_teachers_model_lab_cannot_run(self, csrf_client, other_pack):
+        resp = csrf_client.post(
+            "/classes/{class}/model-lab".format(**other_pack),
+            data={"pack_id": other_pack["pack"], "routes": ["mock"], "num_questions": "3"},
+        )
+        assert resp.status_code == 404
+
+    def test_other_teachers_pack_cannot_be_deleted(self, csrf_client, other_pack, secure_app_with_user):
+        from src.context_pack import get_pack
+
+        resp = csrf_client.post("/classes/{class}/context-packs/{pack}/delete".format(**other_pack))
+        assert resp.status_code == 404
+        session = get_session(secure_app_with_user.config["DB_ENGINE"])
+        assert get_pack(session, other_pack["pack"], other_pack["class"]) is not None
+        session.close()
+
+    def test_generating_with_another_class_pack_is_404(self, csrf_client, other_pack):
+        from unittest.mock import patch
+
+        with patch("src.quiz_generator.generate_quiz") as gen:
+            resp = csrf_client.post(
+                f"/classes/{other_pack['mine']}/generate",
+                data={"num_questions": "2", "context_pack_id": str(other_pack["pack"])},
+            )
+        assert resp.status_code == 404
+        gen.assert_not_called()
+
+
+class TestOAuthSecurity:
+    """Optional OAuth sign-in (ADR 0008): off by default, CSRF on POSTs, secrets only from env."""
+
+    @pytest.fixture
+    def oauth_app(self, monkeypatch):
+        from src.web.app import create_app
+
+        monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_ID", "test-client-id")
+        monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_SECRET", "test-secret-not-real")
+        tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+        tmp.close()
+        app = create_app(
+            {
+                "llm": {"provider": "mock"},
+                "paths": {"database_file": tmp.name},
+                "auth": {"oauth": {"enabled": True, "providers": {"google": {}}}},
+            }
+        )
+        app.config["TESTING"] = True
+        session = get_session(app.config["DB_ENGINE"])
+        create_user(session, "testteacher", "securepass99")
+        session.close()
+        yield app
+        app.config["DB_ENGINE"].dispose()
+        try:
+            os.remove(tmp.name)
+        except (PermissionError, FileNotFoundError):
+            pass
+
+    def test_oauth_routes_404_by_default(self, secure_app_with_user):
+        client = secure_app_with_user.test_client()
+        assert client.get("/login/oauth/google").status_code == 404
+        assert client.get("/login/oauth/google/callback?code=x&state=y").status_code == 404
+
+    def test_link_and_unlink_require_csrf(self, oauth_app):
+        client = oauth_app.test_client()
+        with client.session_transaction() as sess:
+            sess["logged_in"] = True
+            sess["user_id"] = 1
+            sess["username"] = "testteacher"
+        assert client.post("/settings/oauth/google/link").status_code == 400
+        assert client.post("/settings/oauth/google/unlink").status_code == 400
+
+    def test_link_page_requires_login(self, oauth_app):
+        resp = oauth_app.test_client().get("/settings/oauth")
+        assert resp.status_code == 303 and "/login" in resp.headers["Location"]
+
+    def test_example_config_keeps_oauth_off_and_secrets_out(self):
+        import yaml
+
+        with open("config.yaml.example") as f:
+            example = yaml.safe_load(f)
+        oauth = example["auth"]["oauth"]
+        assert oauth["enabled"] is False
+        assert "client_secret" not in str(oauth) and "client_id:" not in str(oauth)
 
 
 class TestModelLabSecurity:

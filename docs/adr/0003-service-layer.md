@@ -1,7 +1,7 @@
 # ADR 0003: One service layer for the web UI, CLI, REST API and MCP server
 
-**Status:** Proposed, 2026-11. Not implemented yet; written during the gateway work so the gateway
-and the coming API and MCP server share one design.
+**Status:** Accepted, 2026-11. Proposed during the gateway work; implemented with the REST API
+(ADR 0006). See "What was built" at the end.
 
 ## Context
 
@@ -83,3 +83,36 @@ CLI tests as the safety net, and only then add the API endpoint and MCP tool for
   below the context changes.
 - Short-term cost: a second way to call generators exists until each blueprint is switched over.
   Each capability is switched in a single change to keep that window small.
+
+## What was built (2026-11)
+
+- `src/services/`: `context.py` (`RequestContext`, which also binds the teacher for the gateway's
+  budget for the length of each call), `errors.py` (`ServiceError` and the status table),
+  `access.py` (ownership), `registry.py` (the `@service(READS|WRITES, task=...)` marker, which
+  checks the caller's scope), `schema.py` (strict parsing, JSON output and JSON Schema from the
+  dataclasses), and the services: `quizzes` (generate, regenerate question, list, get, export),
+  `classes` (list, create), `standards` (search, lookup), `analysis` (Bloom's/DOK distribution,
+  readability), `question_bank` (search), `privacy` (preview redaction) and `tokens` (API tokens).
+- **Ownership** needed a column the schema did not have: migration 017 adds `classes.owner_id`.
+  Classes with no owner (every class created before the migration, and classes created from the
+  CLI) are shared, so existing installs behave as before. Someone else's class is reported as not
+  found. The CLI acts as the local operator, since whoever runs it already has the database
+  file. An app-wide `before_request` hook applies the same check to every web page whose URL
+  carries a `class_id` or `quiz_id`.
+- **Switched to services in the same change:** the quiz blueprint's list, detail, class quiz list,
+  export, generate and regenerate routes (and ownership checks on its other quiz and question
+  routes), class creation and the class list, the standards search JSON endpoint and the privacy
+  preview; the CLI's `list-quizzes`, `view-quiz`, `export-quiz`, `browse-standards --search` and
+  `privacy-check`. New CLI commands give parity with the API: `generate-quiz`,
+  `regenerate-question`, `quiz-levels`, `lookup-standard`, `readability`, `search-bank` and
+  `api-token`. The older `generate` command keeps its own ingestion-based pipeline.
+- **Tests that patched names inside the quiz blueprint** (`generate_quiz`, `export_*`, `get_class`)
+  now patch the generator and export modules the services call; their assertions are unchanged.
+  `question_regenerator.regenerate_question` now lets `ProviderError` through, so policy and budget
+  refusals reach the teacher instead of a generic failure.
+- **Research export (2026-12):** `research.py` (`research_summary`, `export_research`) is built as
+  planned: read-only, no model call, aggregate-only with a minimum group size. See ADR 0009.
+- **Not yet moved:** variants, rubrics, study materials, lesson plans, exit tickets, reteach,
+  analytics. Their URLs are protected by the ownership hook, but their list pages still read the
+  database directly. Each moves into a service when the MCP server or API needs it.
+

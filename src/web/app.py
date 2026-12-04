@@ -135,6 +135,10 @@ def create_app(config=None):
 
         g.gateway_teacher_token = set_current_teacher(flask_session.get("user_id"))
 
+    from src.web.blueprints.helpers import enforce_view_arg_ownership
+
+    app.before_request(enforce_view_arg_ownership)
+
     @app.teardown_request
     def unbind_teacher_for_gateway(exception):
         from src.model_gateway import _current_teacher
@@ -187,7 +191,18 @@ def create_app(config=None):
             return [s.strip() for s in value.split(",") if s.strip()]
         return []
 
+    # Optional OAuth sign-in (ADR 0008): off unless auth.oauth.enabled is true.
+    from src.web.oauth import init_oauth
+
+    init_oauth(app, config)
+
     register_routes(app)
+
+    # The REST API does its own CSRF check: bearer-token requests skip it
+    # (browsers never send that header by themselves), session requests do not.
+    from src.web.blueprints.api_v1 import api_v1_bp
+
+    csrf.exempt(api_v1_bp)
 
     # SEC-007: Serve generated quiz images (requires login)
     generated_images_dir = os.path.abspath(config.get("paths", {}).get("generated_images_dir", "generated_images"))
