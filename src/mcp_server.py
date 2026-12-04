@@ -69,6 +69,14 @@ EXCLUDED_SERVICES: dict[str, str] = {
     "tokens.create_token": "An agent must not mint credentials; the service also refuses source 'mcp'.",
     "tokens.list_tokens": "Credential management stays in Settings > API tokens and the api-token command.",
     "tokens.revoke_token": "Credential management stays in Settings > API tokens and the api-token command.",
+    "research.research_summary": (
+        "Built from student performance data, and an assistant app may pass tool output to a cloud model; "
+        "research exports stay in Settings, the CLI and the API."
+    ),
+    "research.export_research": (
+        "Built from student performance data, and an assistant app may pass tool output to a cloud model; "
+        "research exports stay in Settings, the CLI and the API."
+    ),
 }
 
 # Exposed writes that change existing content in place, not just add to it. Marked
