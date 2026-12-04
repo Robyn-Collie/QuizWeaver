@@ -17,6 +17,8 @@ google-auth==2.62.2
 authlib==1.9.10
 gunicorn==25.1.0
 gtts==2.5.4
+# MCP server (docs/adr/0007-mcp-server.md): the official SDK, stdio transport.
+mcp==2.3.0
 
 # Development tools (not required for production)
 # ruff - linter and formatter: pip install ruff

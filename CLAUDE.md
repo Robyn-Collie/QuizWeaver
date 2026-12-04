@@ -106,6 +106,7 @@ QuizWeaver/
 │   ├── migrations.py        # Idempotent migration runner
 │   ├── services/            # Service layer shared by web, CLI, REST API, MCP (ADR 0003)
 │   ├── evaluation/          # Eval harness: deterministic checks, runner, results/gate (ADR 0005)
+│   ├── mcp_server.py        # MCP server over stdio: tools generated from the service registry (ADR 0007)
 │   ├── cli/                 # CLI command modules
 │   └── web/
 │       ├── app.py           # Flask app factory
