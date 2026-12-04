@@ -1,5 +1,5 @@
 """
-Deterministic tool and API token CLI commands: readability, search-bank, api-token.
+Deterministic tool and account CLI commands: readability, search-bank, api-token, oauth-links.
 
 Each calls the same service as its REST API endpoint (ADR 0003, ADR 0006).
 """
@@ -13,7 +13,7 @@ from src.services import tokens as token_services
 
 
 def register_tools_commands(subparsers):
-    """Register readability, search-bank and api-token subcommands."""
+    """Register readability, search-bank, api-token and oauth-links subcommands."""
     p = subparsers.add_parser("readability", help="Estimate the reading level of some text (no model call).")
     group = p.add_mutually_exclusive_group(required=True)
     group.add_argument("--text", type=str, help="Text to measure.")
@@ -31,6 +31,11 @@ def register_tools_commands(subparsers):
     p.add_argument("--name", type=str, help="Token name (create).")
     p.add_argument("--scope", choices=["read", "write"], default="read", help="Token scope (create; default read).")
     p.add_argument("--id", dest="token_id", type=int, help="Token ID (revoke).")
+
+    p = subparsers.add_parser("oauth-links", help="List or remove a teacher's linked Google/Microsoft sign-ins.")
+    p.add_argument("action", choices=["list", "unlink"], help="What to do.")
+    p.add_argument("--user", required=True, help="Username of the teacher.")
+    p.add_argument("--provider", choices=["google", "microsoft"], help="Provider to unlink (unlink).")
 
 
 def handle_readability(config, args):
@@ -116,5 +121,43 @@ def handle_api_token(config, args):
                 print(f"[OK] Revoked token {t.id} ({t.name}).")
         except ServiceError as err:
             print(f"[FAIL] {err.user_message}")
+    finally:
+        session.close()
+
+
+def handle_oauth_links(config, args):
+    """List or remove a teacher's OAuth identities (ADR 0008). Linking needs the browser sign-in."""
+    from src.oauth_login import PROVIDER_LABELS, OAuthLoginError, list_identities, load_oauth_settings, unlink_identity
+
+    engine, session = get_db_session(config)
+    try:
+        user = session.query(User).filter_by(username=args.user).first()
+        if user is None:
+            print(f"[FAIL] No user named '{args.user}'.")
+            return
+        if args.action == "unlink":
+            if not args.provider:
+                print("[FAIL] --provider is required to unlink.")
+                return
+            try:
+                removed = unlink_identity(session, user.id, args.provider)
+            except OAuthLoginError as err:
+                print(f"[FAIL] {err.user_message}")
+                return
+            if removed:
+                print(f"[OK] Unlinked {PROVIDER_LABELS[args.provider]} from {user.username}.")
+            else:
+                print(f"[FAIL] {user.username} has no linked {PROVIDER_LABELS[args.provider]} account.")
+            return
+        settings = load_oauth_settings(config)
+        status = ", ".join(settings.providers) if settings.enabled else "off"
+        print(f"OAuth sign-in: {status}")
+        rows = list_identities(session, user.id)
+        if not rows:
+            print("No linked accounts.")
+        for row in rows:
+            last = row.last_login_at.strftime("%Y-%m-%d") if row.last_login_at else "never"
+            label = PROVIDER_LABELS.get(row.provider, row.provider)
+            print(f"   {label:<10} {row.email or ''}  last sign-in {last}")
     finally:
         session.close()

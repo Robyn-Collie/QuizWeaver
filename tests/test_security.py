@@ -704,3 +704,60 @@ class TestContextPackOwnership:
             )
         assert resp.status_code == 404
         gen.assert_not_called()
+
+
+class TestOAuthSecurity:
+    """Optional OAuth sign-in (ADR 0008): off by default, CSRF on POSTs, secrets only from env."""
+
+    @pytest.fixture
+    def oauth_app(self, monkeypatch):
+        from src.web.app import create_app
+
+        monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_ID", "test-client-id")
+        monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_SECRET", "test-secret-not-real")
+        tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+        tmp.close()
+        app = create_app(
+            {
+                "llm": {"provider": "mock"},
+                "paths": {"database_file": tmp.name},
+                "auth": {"oauth": {"enabled": True, "providers": {"google": {}}}},
+            }
+        )
+        app.config["TESTING"] = True
+        session = get_session(app.config["DB_ENGINE"])
+        create_user(session, "testteacher", "securepass99")
+        session.close()
+        yield app
+        app.config["DB_ENGINE"].dispose()
+        try:
+            os.remove(tmp.name)
+        except (PermissionError, FileNotFoundError):
+            pass
+
+    def test_oauth_routes_404_by_default(self, secure_app_with_user):
+        client = secure_app_with_user.test_client()
+        assert client.get("/login/oauth/google").status_code == 404
+        assert client.get("/login/oauth/google/callback?code=x&state=y").status_code == 404
+
+    def test_link_and_unlink_require_csrf(self, oauth_app):
+        client = oauth_app.test_client()
+        with client.session_transaction() as sess:
+            sess["logged_in"] = True
+            sess["user_id"] = 1
+            sess["username"] = "testteacher"
+        assert client.post("/settings/oauth/google/link").status_code == 400
+        assert client.post("/settings/oauth/google/unlink").status_code == 400
+
+    def test_link_page_requires_login(self, oauth_app):
+        resp = oauth_app.test_client().get("/settings/oauth")
+        assert resp.status_code == 303 and "/login" in resp.headers["Location"]
+
+    def test_example_config_keeps_oauth_off_and_secrets_out(self):
+        import yaml
+
+        with open("config.yaml.example") as f:
+            example = yaml.safe_load(f)
+        oauth = example["auth"]["oauth"]
+        assert oauth["enabled"] is False
+        assert "client_secret" not in str(oauth) and "client_id:" not in str(oauth)

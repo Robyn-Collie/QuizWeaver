@@ -132,6 +132,33 @@ QuizWeaver is built on research-backed principles for responsible use of languag
 - **Regression gate** -- Committed Mock baselines and a CI workflow fail a pull request when any quality metric drops. See [docs/EVALUATION.md](docs/EVALUATION.md) and [ADR 0005](docs/adr/0005-evaluation-harness.md)
 
 ### REST API and Python SDK
+- **One service layer** -- The web UI, the CLI, the REST API and the MCP server call the same service functions in `src/services/`, so privacy, data-policy, budget and ownership rules live in one place. See [ADR 0003](docs/adr/0003-service-layer.md)
+- **Versioned REST API** -- `/api/v1` covers classes, quiz generation, regeneration, export, Bloom's/DOK counts, standards search, readability, the question bank and the privacy preview, with an [OpenAPI 3.1 spec](docs/api/openapi.json) generated from the service types
+- **Personal access tokens** -- Create read-only or read-write tokens under Settings > API tokens (or `python main.py api-token create`). Only a hash is stored, and a token only reaches its teacher's own class sections and shared ones
+- **Python SDK** -- `sdk/python` is a small typed client with no dependencies. The [API quickstart](docs/api/QUICKSTART.md) goes from install to a first Mock-generated quiz in a few minutes. See [ADR 0006](docs/adr/0006-public-api.md)
+
+### MCP Server
+- **Use QuizWeaver from an assistant app** -- `python main.py mcp` serves QuizWeaver's tools over stdio to any Model Context Protocol client (Claude Desktop, Claude Code, IDE agents). Tools are the same services as the REST API, with schemas generated from the same types
+- **Confirm before changing anything** -- Read-only tools run at once. Tools that create something or call a language model (`create_class`, `generate_quiz`, `regenerate_question`) return a preview first, naming the model route and whether it may cost money, and only act when called again with `confirm: true`
+- **Same rules underneath** -- The server acts as one teacher (an API token or a local account), sees only that teacher's class sections and shared ones, and every model call goes through the privacy guard, the data-policy gateway and the monthly budget. Token management and student performance data are not exposed. See [ADR 0007](docs/adr/0007-mcp-server.md)
+
+Example client configuration (Claude Desktop's `claude_desktop_config.json`; other clients use the same command and arguments). Use the Python inside QuizWeaver's `.venv` and full paths, because the client starts the server from its own folder:
+
+```json
+{
+  "mcpServers": {
+    "quizweaver": {
+      "command": "C:\\Users\\you\\QuizWeaver\\.venv\\Scripts\\python.exe",
+      "args": ["C:\\Users\\you\\QuizWeaver\\main.py", "mcp", "--user", "your-username"]
+    }
+  }
+}
+```
+
+To act as an API token instead of a local account (a read token gives a read-only server), drop `--user` and add `"env": {"QUIZWEAVER_MCP_TOKEN": "qw_..."}`. For Claude Code: `claude mcp add quizweaver -- /path/to/QuizWeaver/.venv/bin/python /path/to/QuizWeaver/main.py mcp --user your-username`. Add `--read-only` to offer read tools only. Everything a tool returns goes to the model behind your assistant, so pick an assistant whose data handling you are comfortable with, or one that runs a local model.
+### Optional Google and Microsoft Sign-in
+- **Off by default** -- Username and password sign-in always works. Schools running a shared instance can also let teachers sign in with Google or Microsoft (see [Enabling OAuth sign-in](#enabling-oauth-sign-in))
+- **Safe account linking** -- A sign-in needs a provider-verified email, and accounts are matched by the provider's stable user id, never by email alone. See [ADR 0008](docs/adr/0008-optional-oauth.md)
 - **One service layer** -- The web UI, the CLI and the REST API call the same service functions in `src/services/`, so privacy, data-policy, budget and ownership rules live in one place. See [ADR 0003](docs/adr/0003-service-layer.md)
 - **Versioned REST API** -- `/api/v1` covers classes, quiz generation, regeneration, export, Bloom's/DOK counts, standards search, readability, the question bank, the privacy preview and the aggregate research export, with an [OpenAPI 3.1 spec](docs/api/openapi.json) generated from the service types
 - **Personal access tokens** -- Create read-only or read-write tokens under Settings > API tokens (or `python main.py api-token create`). Only a hash is stored, and a token only reaches its teacher's own class sections and shared ones
@@ -241,10 +268,42 @@ Tag a route `zero-retention` only if your school or district has that agreement 
 
 ---
 
+## Enabling OAuth sign-in
+
+OAuth sign-in is optional and off by default. Password sign-in keeps working, and the first (admin) account is always created at `/setup`.
+
+1. **Register QuizWeaver with the provider** as a web application using the authorization code flow, and add the redirect URI `https://<your QuizWeaver address>/login/oauth/google/callback` (Google Cloud console, OAuth client) or `.../login/oauth/microsoft/callback` (Microsoft Entra, App registrations). For Microsoft, also add the **`xms_edov`** optional claim to the ID token: without it Microsoft does not vouch for work-account email addresses, and QuizWeaver refuses the sign-in.
+2. **Put the credentials in `.env`** (never in `config.yaml`):
+   ```
+   GOOGLE_OAUTH_CLIENT_ID=...
+   GOOGLE_OAUTH_CLIENT_SECRET=...
+   MICROSOFT_OAUTH_CLIENT_ID=...
+   MICROSOFT_OAUTH_CLIENT_SECRET=...
+   ```
+3. **Turn it on in `config.yaml`:**
+   ```yaml
+   auth:
+     oauth:
+       enabled: true
+       allow_signup: false            # true: a first sign-in creates a teacher account
+       link_by_email: false           # true: a verified email equal to a username links that account
+       allowed_domains: ["example.edu"]   # optional; empty allows any verified email
+       # redirect_base_url: https://quizweaver.example.org   # behind a reverse proxy
+       providers:
+         google: {}
+         microsoft:
+           tenant: organizations      # or your directory (tenant) id
+   ```
+4. **Restart QuizWeaver.** The login page shows a button per configured provider. Existing teachers link their account under **Settings > Linked sign-in accounts** while signed in with their password; `python main.py oauth-links list --user <name>` shows the links.
+
+Serve QuizWeaver over HTTPS (and set `FLASK_HTTPS=1`) whenever OAuth is used anywhere but `localhost`. OAuth only decides which teacher is signed in: class ownership, the privacy guard and the model gateway work exactly as with password sign-in.
+
+---
+
 ## Architecture
 
 ```
-Web Dashboard (Flask)  /  CLI (main.py)  /  REST API /api/v1 (+ Python SDK)
+Web Dashboard (Flask)  /  CLI (main.py)  /  REST API /api/v1 (+ Python SDK)  /  MCP server (stdio)
          |
     Service layer (src/services: request context, ownership, reads/writes, fixed model task)
          |
@@ -379,6 +438,8 @@ QuizWeaver/
 | `/settings/wizard` | Guided provider setup with LLM literacy context |
 | `/settings/privacy` | Never-send list and a live preview of what the privacy guard would send |
 | `/settings/api-tokens` | Create and revoke personal access tokens for the REST API |
+| `/settings/oauth` | Link or unlink Google and Microsoft sign-in (only when OAuth is enabled) |
+| `/login/oauth/<provider>` | Optional Google or Microsoft sign-in (404 unless enabled) |
 | `/settings/research` | Preview and download the aggregate-only research export |
 | `/api/v1/...` | REST API (token or signed-in session); see [docs/api/openapi.json](docs/api/openapi.json) |
 | `/api/v1/openapi.json` | OpenAPI 3.1 description of the REST API |
@@ -410,12 +471,13 @@ See [docs/EVALUATION.md](docs/EVALUATION.md) for adding a set and refreshing a b
 
 ### Database
 
-19 migration scripts in `migrations/`, idempotent (safe to run multiple times). Main tables:
+20 migration scripts in `migrations/`, idempotent (safe to run multiple times). Main tables:
 
 | Table | Purpose |
 |-------|---------|
 | `classes` | Teacher classes/blocks (`owner_id` = the teacher it belongs to; empty = shared) |
 | `api_tokens` | REST API tokens (hash only, read or write scope) |
+| `oauth_identities` | Optional Google/Microsoft sign-ins linked to a teacher, by provider user id (ADR 0008) |
 | `lesson_logs` | Lessons taught per class |
 | `quizzes` | Generated quizzes (with variant/parent tracking, generation metadata for Glass Box) |
 | `questions` | Individual quiz questions |

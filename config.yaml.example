@@ -27,3 +27,22 @@ llm:
 #   min_group_size: 15   # raise the floor for this install; values below 10 are ignored
 generation:
   default_grade_level: 7th Grade
+
+# --- Optional OAuth sign-in (see docs/adr/0008-optional-oauth.md) ---
+# Off by default: username and password sign-in always works. Client ids and
+# secrets go in .env only:
+#   GOOGLE_OAUTH_CLIENT_ID=...       GOOGLE_OAUTH_CLIENT_SECRET=...
+#   MICROSOFT_OAUTH_CLIENT_ID=...    MICROSOFT_OAUTH_CLIENT_SECRET=...
+# Register this redirect URI with each provider:
+#   <your QuizWeaver address>/login/oauth/google/callback  (or .../microsoft/callback)
+auth:
+  oauth:
+    enabled: false
+    # allow_signup: false        # create a teacher account on a first sign-in
+    # link_by_email: false       # a verified email equal to an existing username links that account
+    # allowed_domains: []        # e.g. ["example.edu"]; empty allows any verified email
+    # redirect_base_url: ""      # e.g. https://quizweaver.example.org behind a reverse proxy
+    providers:
+      google: {}
+      # microsoft:
+      #   tenant: organizations  # or your directory (tenant) id; needs the xms_edov optional claim

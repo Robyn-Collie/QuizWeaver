@@ -1,5 +1,6 @@
 import argparse
 import os
+import sys
 from datetime import date, datetime
 
 import yaml
@@ -545,6 +546,10 @@ def handle_cost_summary(config, args):
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "mcp":
+        # MCP clients start servers from any folder; config.yaml, .env and the
+        # database path are relative to the QuizWeaver folder.
+        os.chdir(os.path.dirname(os.path.abspath(__file__)))
     load_dotenv()
     try:
         with open("config.yaml") as f:
@@ -613,6 +618,7 @@ def main():
     from src.cli.context_pack_commands import register_context_pack_commands
     from src.cli.eval_commands import register_eval_commands
     from src.cli.lesson_plan_commands import register_lesson_plan_commands
+    from src.cli.mcp_commands import register_mcp_commands
     from src.cli.privacy_commands import register_privacy_commands
     from src.cli.provider_commands import register_provider_commands
     from src.cli.quiz_commands import register_quiz_commands
@@ -642,6 +648,7 @@ def main():
     register_tools_commands(subparsers)
     register_context_pack_commands(subparsers)
     register_eval_commands(subparsers)
+    register_mcp_commands(subparsers)
     register_research_commands(subparsers)
 
     args = parser.parse_args()
@@ -755,13 +762,14 @@ def main():
             "quiz-levels": quiz_commands.handle_quiz_levels,
         }[args.command]
         handler(config, args)
-    elif args.command in ("readability", "search-bank", "api-token"):
+    elif args.command in ("readability", "search-bank", "api-token", "oauth-links"):
         from src.cli import tools_commands
 
         handler = {
             "readability": tools_commands.handle_readability,
             "search-bank": tools_commands.handle_search_bank,
             "api-token": tools_commands.handle_api_token,
+            "oauth-links": tools_commands.handle_oauth_links,
         }[args.command]
         handler(config, args)
     elif args.command == "lookup-standard":
@@ -772,6 +780,12 @@ def main():
         from src.cli.context_pack_commands import handle_context_pack
 
         handle_context_pack(config, args)
+    elif args.command == "mcp":
+        from src.cli.mcp_commands import handle_mcp
+
+        exit_code = handle_mcp(config, args)
+        if exit_code:
+            raise SystemExit(exit_code)
     elif args.command == "eval":
         from src.cli.eval_commands import handle_eval
 

@@ -1785,6 +1785,30 @@ class TestServiceLayerCommands:
         )
         assert "[FAIL] No user named 'nobody'." in capsys.readouterr().out
 
+    def test_oauth_links_list_and_unlink(self, mock_config, temp_db, capsys):
+        from src.cli.tools_commands import handle_oauth_links
+        from src.database import OAuthIdentity
+        from src.web.auth import create_user
+
+        _, session, _ = temp_db
+        user = create_user(session, "cli_teacher", "longpassword1")
+        session.add(OAuthIdentity(user_id=user.id, provider="google", subject="sub-1", email="t@school.example"))
+        session.commit()
+
+        def run(**kw):
+            base = {"user": "cli_teacher", "provider": None}
+            base.update(kw)
+            handle_oauth_links(mock_config, argparse.Namespace(**base))
+            return capsys.readouterr().out
+
+        out = run(action="list")
+        assert "OAuth sign-in: off" in out and "Google" in out and "t@school.example" in out
+        assert "[FAIL] --provider is required" in run(action="unlink")
+        assert "[OK] Unlinked Google" in run(action="unlink", provider="google")
+        assert "No linked accounts." in run(action="list")
+        assert "[FAIL]" in run(action="unlink", provider="google")
+        assert "[FAIL] No user named 'nobody'." in run(action="list", user="nobody")
+
 
 # ---------------------------------------------------------------------------
 # Context pack commands (ADR 0004)
@@ -2043,3 +2067,38 @@ class TestEvalCommands:
         for bad in ("2", "-0.1", "nan"):
             assert handle_eval(mock_config, _eval_args("baseline", str(out_file), "--tolerance", bad)) == 2
         assert "--tolerance must be" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
+# MCP server command (ADR 0007)
+# ---------------------------------------------------------------------------
+
+
+class TestMcpCommand:
+    def test_mcp_is_registered(self):
+        from src.cli.mcp_commands import register_mcp_commands
+
+        parser = argparse.ArgumentParser()
+        register_mcp_commands(parser.add_subparsers(dest="command"))
+        args = parser.parse_args(["mcp", "--user", "alice", "--read-only"])
+        assert (args.command, args.user, args.read_only) == ("mcp", "alice", True)
+
+    def test_mcp_needs_an_identity(self, mock_config, monkeypatch, capsys):
+        from src.cli.mcp_commands import handle_mcp
+
+        monkeypatch.delenv("QUIZWEAVER_MCP_TOKEN", raising=False)
+        assert handle_mcp(mock_config, argparse.Namespace(user=None, read_only=False)) == 2
+        captured = capsys.readouterr()
+        assert "[FAIL]" in captured.err
+        assert captured.out == ""  # stdout belongs to the MCP protocol
+
+    def test_mcp_starts_the_server_as_the_user(self, mock_config, monkeypatch, capsys):
+        from src.cli import mcp_commands
+
+        started = {}
+        monkeypatch.delenv("QUIZWEAVER_MCP_TOKEN", raising=False)
+        monkeypatch.setattr(mcp_commands, "serve_stdio", lambda config, identity: started.update(identity=identity))
+        assert mcp_commands.handle_mcp(mock_config, argparse.Namespace(user="alice", read_only=True)) == 0
+        assert started["identity"].username == "alice"
+        assert started["identity"].read_only is True
+        assert capsys.readouterr().out == ""
