@@ -541,17 +541,16 @@ See [docs/EVALUATION.md](docs/EVALUATION.md) for adding a set and refreshing a b
 
 ## Contributing
 
-QuizWeaver follows strict principles for responsible use of language models in education. Before contributing, please read:
+Contributions are welcome. QuizWeaver follows strict rules for using language models in education,
+so please read these first:
 
-- **[CLAUDE.md](CLAUDE.md)** -- Development principles and guidelines
-- **[docs/BACKLOG.md](docs/BACKLOG.md)** -- Feature backlog with Student Data Protection principle
-- **[docs/COMPETITIVE_ANALYSIS.md](docs/COMPETITIVE_ANALYSIS.md)** -- EdTech landscape research
-
-Key contribution guidelines:
-- All LLM-generated content must be labeled as drafts requiring teacher review
-- No feature may send student work to cloud language model providers
-- New LLM features must work with MockLLMProvider at zero cost
-- Test coverage is required (2261 tests currently passing)
+- **[CONTRIBUTING.md](CONTRIBUTING.md)**: development setup, tests and the eval gate, the ADR
+  process, adding a service, the privacy rules, and commit and pull request conventions
+- **[AGENTS.md](AGENTS.md)**: a short guide for coding agents (repo map, commands, invariants)
+- **[CLAUDE.md](CLAUDE.md)**: full development principles and conventions
+- **[docs/adr/](docs/adr/README.md)**: the design decisions behind each major feature
+- **[CHANGELOG.md](CHANGELOG.md)**: release history
+- **[SECURITY.md](SECURITY.md)**: how to report a vulnerability privately
 
 ---
 
