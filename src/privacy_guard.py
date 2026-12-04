@@ -304,7 +304,7 @@ class PrivacyGuard:
         # Order matters. Whole structures first (an email or address that
         # contains a roster name becomes one placeholder), then names, then
         # numbers. No pass rewrites inside an earlier pass's placeholder.
-        passes: list[tuple[re.Pattern[str] | None, Any]] = [
+        passes: list[tuple[re.Pattern[str] | None, Callable[[re.Match[str]], str]]] = [
             (EMAIL_RE, simple(CATEGORY_EMAIL)),
             (self._never_send_re, simple(CATEGORY_NEVER_SEND)),
             (ADDRESS_RE, simple(CATEGORY_ADDRESS)),

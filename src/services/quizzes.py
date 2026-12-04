@@ -211,7 +211,7 @@ def question_out(q: Question) -> QuestionOut:
     )
 
 
-def _class_name(ctx: RequestContext, class_id: int | None) -> str:
+def _class_name(ctx: RequestContext, class_id: object) -> str:
     if not class_id:
         return "N/A"
     c = ctx.session.get(Class, class_id) if isinstance(class_id, int) else None
