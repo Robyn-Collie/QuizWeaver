@@ -157,6 +157,11 @@ def check_if_migration_needed(db_path):
         cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='gateway_usage'")
         gateway_usage_exists = cursor.fetchone() is not None
 
+        # Check API tokens and class ownership (migration 017)
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='api_tokens'")
+        api_tokens_exists = cursor.fetchone() is not None
+        cursor.execute("PRAGMA table_info(classes)")
+        class_owner_exists = "owner_id" in [row[1] for row in cursor.fetchall()]
         # Check context packs (migration 016): the table, and the lesson plan
         # column it adds (checked separately in case the ORM created the table first)
         cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='context_packs'")
@@ -183,6 +188,8 @@ def check_if_migration_needed(db_path):
             or not roster_exists
             or not never_send_exists
             or not gateway_usage_exists
+            or not api_tokens_exists
+            or not class_owner_exists
             or not context_packs_exists
             or not lesson_plan_metadata_exists
         )

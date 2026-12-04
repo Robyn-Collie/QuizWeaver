@@ -124,11 +124,18 @@ QuizWeaver is built on research-backed principles for responsible use of languag
 - **Token and cost meters** -- Each piece and the total show estimated tokens and the input cost on the class's model route ($0 for Mock and local models)
 - **Exactly what is sent** -- Include or leave out pieces, edit the text, and preview the assembled section after the privacy guard has run
 - **Saved per class, reused everywhere** -- Save packs per class section and pick one when generating a quiz, a retake or a lesson plan; the Glass Box panel lists which pieces were used. Packs refuse roster names, contact details, ID numbers and per-student needs. CLI: `python main.py context-pack show|save|list|delete`. See [ADR 0004](docs/adr/0004-context-builder.md)
+
 ### Evaluation Harness
 - **Fixed, public-domain test sets** -- Versioned eval sets pair short public-domain passages (Faraday, Newton, Darwin, Frost, Dickinson, the Constitution, Lincoln, ...) with NGSS or Common Core standards and the properties a good quiz should have. No student data, ever
 - **Deterministic first, critic second** -- Rule-based checks score every quiz: valid structure and answer keys, question count and types, duplicates, reading level, standard coverage, Bloom's/DOK distribution and grounding in the passage. The Critic agent is an optional second opinion that can only lower a result
 - **Compare models and prompts** -- `python main.py eval run --set <name> --route <route>` stores a result per set version, route, model, prompt version and date; `eval compare` shows what changed
 - **Regression gate** -- Committed Mock baselines and a CI workflow fail a pull request when any quality metric drops. See [docs/EVALUATION.md](docs/EVALUATION.md) and [ADR 0005](docs/adr/0005-evaluation-harness.md)
+
+### REST API and Python SDK
+- **One service layer** -- The web UI, the CLI and the REST API call the same service functions in `src/services/`, so privacy, data-policy, budget and ownership rules live in one place. See [ADR 0003](docs/adr/0003-service-layer.md)
+- **Versioned REST API** -- `/api/v1` covers classes, quiz generation, regeneration, export, Bloom's/DOK counts, standards search, readability, the question bank and the privacy preview, with an [OpenAPI 3.1 spec](docs/api/openapi.json) generated from the service types
+- **Personal access tokens** -- Create read-only or read-write tokens under Settings > API tokens (or `python main.py api-token create`). Only a hash is stored, and a token only reaches its teacher's own class sections and shared ones
+- **Python SDK** -- `sdk/python` is a small typed client with no dependencies. The [API quickstart](docs/api/QUICKSTART.md) goes from install to a first Mock-generated quiz in a few minutes. See [ADR 0006](docs/adr/0006-public-api.md)
 
 ### AI Literacy & Transparency (Glass Box)
 - **Prompt Summary** -- After generation, teachers can see exactly what prompt was sent to the language model and what context was included
@@ -231,7 +238,9 @@ Tag a route `zero-retention` only if your school or district has that agreement 
 ## Architecture
 
 ```
-Web Dashboard (Flask)  /  CLI (main.py)
+Web Dashboard (Flask)  /  CLI (main.py)  /  REST API /api/v1 (+ Python SDK)
+         |
+    Service layer (src/services: request context, ownership, reads/writes, fixed model task)
          |
     +---------+---------+
     |         |         |
@@ -363,6 +372,9 @@ QuizWeaver/
 | `/settings` | LLM provider configuration and testing |
 | `/settings/wizard` | Guided provider setup with LLM literacy context |
 | `/settings/privacy` | Never-send list and a live preview of what the privacy guard would send |
+| `/settings/api-tokens` | Create and revoke personal access tokens for the REST API |
+| `/api/v1/...` | REST API (token or signed-in session); see [docs/api/openapi.json](docs/api/openapi.json) |
+| `/api/v1/openapi.json` | OpenAPI 3.1 description of the REST API |
 | `/help` | User guide with language model literacy section |
 
 ---
@@ -391,11 +403,12 @@ See [docs/EVALUATION.md](docs/EVALUATION.md) for adding a set and refreshing a b
 
 ### Database
 
-17 migration scripts, idempotent (safe to run multiple times):
+19 migration scripts in `migrations/`, idempotent (safe to run multiple times). Main tables:
 
 | Table | Purpose |
 |-------|---------|
-| `classes` | Teacher classes/blocks |
+| `classes` | Teacher classes/blocks (`owner_id` = the teacher it belongs to; empty = shared) |
+| `api_tokens` | REST API tokens (hash only, read or write scope) |
 | `lesson_logs` | Lessons taught per class |
 | `quizzes` | Generated quizzes (with variant/parent tracking, generation metadata for Glass Box) |
 | `questions` | Individual quiz questions |

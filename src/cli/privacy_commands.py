@@ -5,9 +5,10 @@ Mirrors the web pages at /classes/<id>/roster and /settings/privacy.
 """
 
 from src.classroom import get_class
-from src.cli import get_db_session
-from src.privacy_guard import build_guard
+from src.cli import cli_context, get_db_session
 from src.privacy_terms import add_never_send, get_roster, list_never_send, remove_never_send, set_roster
+from src.services import ServiceError
+from src.services import privacy as privacy_services
 
 
 def register_privacy_commands(subparsers):
@@ -69,15 +70,23 @@ def handle_privacy_check(config, args):
             text = f.read()
     else:
         text = args.text
-    guard = build_guard(config)
-    parts, session = guard.redact_parts([text])
-    summary = session.summary()
+    engine, session = get_db_session(config)
+    try:
+        try:
+            result = privacy_services.preview_redaction(
+                cli_context(config, session), privacy_services.RedactionPreviewRequest(text=text)
+            )
+        except ServiceError as err:
+            print(f"[FAIL] {err.user_message}")
+            return
+    finally:
+        session.close()
     print("What the model would see:")
-    print(parts[0])
+    print(result.text)
     print()
-    if summary["total"]:
-        print(f"[OK] {summary['total']} value(s) replaced:")
-        for p in summary["placeholders"]:
-            print(f"   {p['placeholder']}: {p['reason']}")
+    if result.total:
+        print(f"[OK] {result.total} value(s) replaced:")
+        for p in result.placeholders:
+            print(f"   {p.placeholder}: {p.reason}")
     else:
         print("[OK] Nothing private found.")

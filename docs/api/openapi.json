@@ -1,0 +1,2161 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "QuizWeaver API",
+    "version": "1.0.0",
+    "summary": "Language-model-assisted teaching tools, safe for students by default.",
+    "description": "A thin adapter over QuizWeaver's service layer (ADR 0003, ADR 0006). Every model call goes through the privacy guard and the policy-routed gateway. A teacher can only reach their own class sections (and shared ones). Generated content is a draft for the teacher to review.",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:5000",
+      "description": "Local QuizWeaver"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Account"
+    },
+    {
+      "name": "Classes"
+    },
+    {
+      "name": "Quizzes"
+    },
+    {
+      "name": "Analysis"
+    },
+    {
+      "name": "Standards"
+    },
+    {
+      "name": "Privacy"
+    }
+  ],
+  "paths": {
+    "/api/v1/me": {
+      "get": {
+        "operationId": "getMe",
+        "summary": "Show which teacher and scopes this request has.",
+        "description": "Show which teacher and scopes this request has.. Deterministic: no language model is called.",
+        "tags": [
+          "Account"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-quizweaver-access": "reads",
+        "x-required-scope": "read",
+        "responses": {
+          "200": {
+            "description": "The account the caller is acting as.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          }
+        }
+      }
+    },
+    "/api/v1/classes": {
+      "get": {
+        "operationId": "listClasses",
+        "summary": "List the class sections the caller can use.",
+        "description": "List the class sections the caller can use.. Deterministic: no language model is called.",
+        "tags": [
+          "Classes"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-quizweaver-access": "reads",
+        "x-required-scope": "read",
+        "responses": {
+          "200": {
+            "description": "The class sections the caller can use.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClassList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createClass",
+        "summary": "Create a class section owned by the caller.",
+        "description": "Create a class section owned by the caller.. Deterministic: no language model is called.",
+        "tags": [
+          "Classes"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-quizweaver-access": "writes",
+        "x-required-scope": "write",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateClassRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "One class section.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClassSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          }
+        }
+      }
+    },
+    "/api/v1/quizzes": {
+      "get": {
+        "operationId": "listQuizzes",
+        "summary": "List quizzes in the caller's class sections, newest first.",
+        "description": "List quizzes in the caller's class sections, newest first.. Deterministic: no language model is called.",
+        "tags": [
+          "Quizzes"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-quizweaver-access": "reads",
+        "x-required-scope": "read",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "Search text matched against titles",
+              "default": ""
+            },
+            "description": "Search text matched against titles"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only quizzes with this status",
+              "default": null
+            },
+            "description": "Only quizzes with this status"
+          },
+          {
+            "name": "class_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only quizzes for this class section",
+              "default": null
+            },
+            "description": "Only quizzes for this class section"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Page number, from 1",
+              "default": 1
+            },
+            "description": "Page number, from 1"
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "description": "Quizzes per page",
+              "default": 20
+            },
+            "description": "Quizzes per page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of quizzes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuizList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          }
+        }
+      },
+      "post": {
+        "operationId": "generateQuiz",
+        "summary": "Generate a draft quiz for a class section.",
+        "description": "Generate a draft quiz for a class section.. Calls a language model (task `quiz_generation`): the privacy guard redacts the request and the task's data policy and the teacher's monthly budget are enforced by the model gateway.",
+        "tags": [
+          "Quizzes"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-quizweaver-access": "writes",
+        "x-required-scope": "write",
+        "x-model-task": "quiz_generation",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateQuizRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "A quiz with its questions and Glass Box metadata.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuizDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "500": {
+            "$ref": "#/components/responses/E500"
+          },
+          "502": {
+            "$ref": "#/components/responses/E502"
+          }
+        }
+      }
+    },
+    "/api/v1/quizzes/{quiz_id}": {
+      "get": {
+        "operationId": "getQuiz",
+        "summary": "Get one quiz with its questions and Glass Box metadata.",
+        "description": "Get one quiz with its questions and Glass Box metadata.. Deterministic: no language model is called.",
+        "tags": [
+          "Quizzes"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-quizweaver-access": "reads",
+        "x-required-scope": "read",
+        "parameters": [
+          {
+            "name": "quiz_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A quiz with its questions and Glass Box metadata.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuizDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          }
+        }
+      }
+    },
+    "/api/v1/quizzes/{quiz_id}/export": {
+      "get": {
+        "operationId": "exportQuiz",
+        "summary": "Export a quiz as CSV, Word, GIFT, PDF, QTI (Canvas) or Quizizz CSV.",
+        "description": "Export a quiz as CSV, Word, GIFT, PDF, QTI (Canvas) or Quizizz CSV.. Deterministic: no language model is called.",
+        "tags": [
+          "Quizzes"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-quizweaver-access": "reads",
+        "x-required-scope": "read",
+        "parameters": [
+          {
+            "name": "quiz_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "csv",
+                "docx",
+                "gift",
+                "pdf",
+                "qti",
+                "quizizz"
+              ],
+              "default": "csv"
+            }
+          },
+          {
+            "name": "student_mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Leave answers and cognitive levels out (csv, docx and pdf only)",
+              "default": false
+            },
+            "description": "Leave answers and cognitive levels out (csv, docx and pdf only)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The exported file (Content-Disposition gives the file name).",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "text/csv"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "text/plain"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "application/pdf"
+                }
+              },
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "application/zip"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          }
+        }
+      }
+    },
+    "/api/v1/quizzes/{quiz_id}/cognitive-distribution": {
+      "get": {
+        "operationId": "getCognitiveDistribution",
+        "summary": "Count a quiz's questions by Bloom's and DOK level.",
+        "description": "Count a quiz's questions by Bloom's and DOK level.. Deterministic: no language model is called.",
+        "tags": [
+          "Analysis"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-quizweaver-access": "reads",
+        "x-required-scope": "read",
+        "parameters": [
+          {
+            "name": "quiz_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Questions per Bloom's and DOK level, counted from each question's tagged level.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CognitiveDistribution"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          }
+        }
+      }
+    },
+    "/api/v1/questions/{question_id}/regenerate": {
+      "post": {
+        "operationId": "regenerateQuestion",
+        "summary": "Replace one question with a newly generated one.",
+        "description": "Replace one question with a newly generated one.. Calls a language model (task `question_regen`): the privacy guard redacts the request and the task's data policy and the teacher's monthly budget are enforced by the model gateway.",
+        "tags": [
+          "Quizzes"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-quizweaver-access": "writes",
+        "x-required-scope": "write",
+        "x-model-task": "question_regen",
+        "parameters": [
+          {
+            "name": "question_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "teacher_notes": {
+                    "type": "string",
+                    "maxLength": 2000,
+                    "description": "Guidance for the new question",
+                    "default": ""
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One question, with its answer data (teachers only).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "500": {
+            "$ref": "#/components/responses/E500"
+          },
+          "502": {
+            "$ref": "#/components/responses/E502"
+          }
+        }
+      }
+    },
+    "/api/v1/question-bank": {
+      "get": {
+        "operationId": "searchQuestionBank",
+        "summary": "Search the question bank.",
+        "description": "Search the question bank.. Deterministic: no language model is called.",
+        "tags": [
+          "Quizzes"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-quizweaver-access": "reads",
+        "x-required-scope": "read",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "Matched against question text",
+              "default": ""
+            },
+            "description": "Matched against question text"
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "e.g. 'mc', 'tf', 'short_answer'",
+              "default": null
+            },
+            "description": "e.g. 'mc', 'tf', 'short_answer'"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching saved questions, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionBankResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          }
+        }
+      }
+    },
+    "/api/v1/standards/search": {
+      "get": {
+        "operationId": "searchStandards",
+        "summary": "Search standards by code, description or text.",
+        "description": "Search standards by code, description or text.. Deterministic: no language model is called.",
+        "tags": [
+          "Standards"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-quizweaver-access": "reads",
+        "x-required-scope": "read",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "Matched against code, description, full text and strand"
+            },
+            "description": "Matched against code, description, full text and strand"
+          },
+          {
+            "name": "subject",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          {
+            "name": "grade_band",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          {
+            "name": "standard_set",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "e.g. 'sol', 'ccss_ela', 'ngss'",
+              "default": null
+            },
+            "description": "e.g. 'sol', 'ccss_ela', 'ngss'"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "description": "Most results to return",
+              "default": 50
+            },
+            "description": "Most results to return"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching standards (full text left out; use lookup for one standard).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardSearchResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          }
+        }
+      }
+    },
+    "/api/v1/standards/lookup": {
+      "get": {
+        "operationId": "lookupStandard",
+        "summary": "Look up one standard by its code, with its full text.",
+        "description": "Look up one standard by its code, with its full text.. Deterministic: no language model is called.",
+        "tags": [
+          "Standards"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-quizweaver-access": "reads",
+        "x-required-scope": "read",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One educational standard.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          }
+        }
+      }
+    },
+    "/api/v1/tools/readability": {
+      "post": {
+        "operationId": "readability",
+        "summary": "Estimate reading level (Flesch-Kincaid) of a text.",
+        "description": "Estimate reading level (Flesch-Kincaid) of a text.. Deterministic: no language model is called.",
+        "tags": [
+          "Analysis"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-quizweaver-access": "reads",
+        "x-required-scope": "read",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadabilityRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Flesch-Kincaid grade, counts and the Lexile band for the target grade.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadabilityResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          }
+        }
+      }
+    },
+    "/api/v1/privacy/preview": {
+      "post": {
+        "operationId": "previewRedaction",
+        "summary": "Show what the privacy guard would send for a piece of text.",
+        "description": "Show what the privacy guard would send for a piece of text.. Deterministic: no language model is called.",
+        "tags": [
+          "Privacy"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-quizweaver-access": "reads",
+        "x-required-scope": "read",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RedactionPreviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The text as a model would see it, and a summary of what was replaced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedactionPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "BankQuestion": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "$ref": "#/components/schemas/QuestionOut"
+          },
+          "quiz_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "quiz_title": {
+            "type": "string",
+            "default": "N/A"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "question"
+        ],
+        "description": "A saved question and the quiz it came from."
+      },
+      "ClassList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClassSummary"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "description": "The class sections the caller can use."
+      },
+      "ClassSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "grade_level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "owned": {
+            "type": "boolean",
+            "description": "True if it belongs to the caller; false if shared",
+            "default": false
+          },
+          "quiz_count": {
+            "type": "integer",
+            "default": 0
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name"
+        ],
+        "description": "One class section."
+      },
+      "CognitiveDistribution": {
+        "type": "object",
+        "properties": {
+          "quiz_id": {
+            "type": "integer"
+          },
+          "total_questions": {
+            "type": "integer"
+          },
+          "blooms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LevelCount"
+            }
+          },
+          "dok": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LevelCount"
+            }
+          },
+          "unclassified": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "quiz_id",
+          "total_questions",
+          "blooms",
+          "dok",
+          "unclassified"
+        ],
+        "description": "Questions per Bloom's and DOK level, counted from each question's tagged level."
+      },
+      "CreateClassRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Display name, e.g. 'Period 3'"
+          },
+          "grade_level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "e.g. '8th Grade'",
+            "default": null
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "e.g. 'Science'",
+            "default": null
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "description": "A new class section, owned by the caller."
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "ErrorBody": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "budget_exceeded",
+              "forbidden",
+              "generation_failed",
+              "internal_error",
+              "invalid_request",
+              "not_found",
+              "provider_error",
+              "route_policy",
+              "unauthorized"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "description": "Plain-language message safe to show a teacher"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "GenerateQuizRequest": {
+        "type": "object",
+        "properties": {
+          "class_id": {
+            "type": "integer",
+            "description": "Class section the quiz is for"
+          },
+          "num_questions": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "How many questions",
+            "default": 10
+          },
+          "grade_level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Defaults to the class grade level",
+            "default": null
+          },
+          "standards": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Standard codes to target, e.g. ['SOL 7.1']",
+            "default": null
+          },
+          "topics": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "Comma-separated topics",
+            "default": ""
+          },
+          "content_text": {
+            "type": "string",
+            "maxLength": 20000,
+            "description": "Lesson notes or instructions; the privacy guard redacts them",
+            "default": ""
+          },
+          "question_types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "description": "Allowed question types",
+            "default": [
+              "mc",
+              "tf"
+            ]
+          },
+          "cognitive_framework": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "blooms",
+                  "dok"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "cognitive_distribution": {
+            "anyOf": [
+              {
+                "type": "object",
+                "maxItems": 10
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Level number -> question count; must add up to num_questions",
+            "default": null
+          },
+          "difficulty": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5,
+            "description": "1 (easiest) to 5",
+            "default": 3
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Override the configured provider for this quiz; the task's data policy still applies",
+            "default": null
+          },
+          "context_pack_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A saved context pack of this class to use (ADR 0004)",
+            "default": null
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "class_id"
+        ],
+        "description": "What to generate. Generated quizzes are drafts for the teacher to review."
+      },
+      "LevelCount": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "percent": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "number",
+          "name",
+          "count",
+          "percent"
+        ],
+        "description": "How many questions sit at one cognitive level."
+      },
+      "Me": {
+        "type": "object",
+        "properties": {
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "user_id",
+          "username",
+          "display_name",
+          "scopes",
+          "source"
+        ],
+        "description": "The account the caller is acting as."
+      },
+      "Placeholder": {
+        "type": "object",
+        "properties": {
+          "placeholder": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "placeholder",
+          "category",
+          "reason"
+        ],
+        "description": "One replaced value: its placeholder and why. Never the original."
+      },
+      "QuestionBankResult": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BankQuestion"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "total"
+        ],
+        "description": "Matching saved questions, newest first."
+      },
+      "QuestionOut": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "points": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "data": {
+            "type": "object",
+            "default": {}
+          },
+          "saved_to_bank": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "type",
+          "text"
+        ],
+        "description": "One question, with its answer data (teachers only)."
+      },
+      "QuizDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "class_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "class_name": {
+            "type": "string",
+            "default": "N/A"
+          },
+          "reading_level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "parent_quiz_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "style_profile": {
+            "type": "object",
+            "default": {}
+          },
+          "generation_metadata": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionOut"
+            },
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "status"
+        ],
+        "description": "A quiz with its questions and Glass Box metadata."
+      },
+      "QuizList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuizSummary"
+            }
+          },
+          "page": {
+            "type": "integer"
+          },
+          "per_page": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "total_pages": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "page",
+          "per_page",
+          "total",
+          "total_pages"
+        ],
+        "description": "One page of quizzes."
+      },
+      "QuizSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "class_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "class_name": {
+            "type": "string",
+            "default": "N/A"
+          },
+          "question_count": {
+            "type": "integer",
+            "default": 0
+          },
+          "reading_level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "parent_quiz_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "status"
+        ],
+        "description": "A quiz as shown in lists."
+      },
+      "ReadabilityRequest": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50000,
+            "description": "Text to measure; it never leaves this computer"
+          },
+          "grade_level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "e.g. '8th Grade', to compare against",
+            "default": null
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "text"
+        ],
+        "description": "Text to measure, and optionally the grade it is meant for."
+      },
+      "ReadabilityResult": {
+        "type": "object",
+        "properties": {
+          "grade_level": {
+            "type": "number"
+          },
+          "total_words": {
+            "type": "integer"
+          },
+          "total_sentences": {
+            "type": "integer"
+          },
+          "total_syllables": {
+            "type": "integer"
+          },
+          "avg_words_per_sentence": {
+            "type": "number"
+          },
+          "avg_syllables_per_word": {
+            "type": "number"
+          },
+          "lexile_estimate": {
+            "type": "string"
+          },
+          "target_lexile_min": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "target_lexile_max": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "target_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "grade_level",
+          "total_words",
+          "total_sentences",
+          "total_syllables",
+          "avg_words_per_sentence",
+          "avg_syllables_per_word",
+          "lexile_estimate"
+        ],
+        "description": "Flesch-Kincaid grade, counts and the Lexile band for the target grade."
+      },
+      "RedactionPreview": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "by_category": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "placeholders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Placeholder"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "text",
+          "total",
+          "by_category",
+          "placeholders"
+        ],
+        "description": "The text as a model would see it, and a summary of what was replaced."
+      },
+      "RedactionPreviewRequest": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 5000,
+            "description": "Text to check; it is not sent anywhere"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "text"
+        ],
+        "description": "Text to check."
+      },
+      "StandardOut": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "grade_band": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "strand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "standard_set": {
+            "type": "string",
+            "default": "sol"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "full_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "essential_knowledge": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "essential_understandings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "essential_skills": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "code",
+          "description"
+        ],
+        "description": "One educational standard."
+      },
+      "StandardSearchResult": {
+        "type": "object",
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StandardOut"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "results",
+          "total",
+          "truncated"
+        ],
+        "description": "Matching standards (full text left out; use lookup for one standard)."
+      }
+    },
+    "responses": {
+      "E400": {
+        "description": "The request was not valid.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "E401": {
+        "description": "No valid token or signed-in session.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "E403": {
+        "description": "The token lacks the needed scope, or the route policy refused the model.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "E404": {
+        "description": "Not found, or it belongs to another teacher.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "E429": {
+        "description": "The teacher's monthly model budget is used up.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "E500": {
+        "description": "Generation failed.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "E502": {
+        "description": "The model provider failed.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Personal access token (qw_...), from Settings > API tokens or `api-token create`."
+      },
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "session",
+        "description": "Signed-in web session; POST requests also need the X-CSRFToken header."
+      }
+    }
+  }
+}

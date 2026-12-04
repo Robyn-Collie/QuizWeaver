@@ -104,18 +104,21 @@ QuizWeaver/
 │   ├── *_generator.py       # Quiz, study, rubric, variant, lesson plan, exit ticket, reteach, ...
 │   ├── database.py          # SQLAlchemy models
 │   ├── migrations.py        # Idempotent migration runner
+│   ├── services/            # Service layer shared by web, CLI, REST API, MCP (ADR 0003)
 │   ├── evaluation/          # Eval harness: deterministic checks, runner, results/gate (ADR 0005)
 │   ├── cli/                 # CLI command modules
 │   └── web/
 │       ├── app.py           # Flask app factory
+│       ├── api_spec.py      # /api/v1 endpoint table and generated OpenAPI document (ADR 0006)
 │       ├── routes.py        # Thin shim; never add routes here
-│       └── blueprints/      # 8 blueprints: auth, main, classes, quizzes, study, analytics, settings, content
+│       └── blueprints/      # 9 blueprints: auth, main, classes, quizzes, study, analytics, settings, content, api_v1
 ├── evals/                   # Versioned eval sets, stored results, Mock baselines
 ├── migrations/              # NNN_description.sql
 ├── prompts/                 # generator_prompt.txt, critic_prompt.txt
 ├── templates/ static/       # Jinja templates and assets
 ├── tests/                   # pytest suite; shared fixtures in conftest.py
-├── docs/                    # User and developer docs; docs/adr/ holds design decisions
+├── sdk/python/              # quizweaver_client: typed REST API client (standard library only)
+├── docs/                    # User and developer docs; docs/adr/ decisions, docs/api/ OpenAPI + quickstart
 └── archive/                 # Retired planning material (including the old OpenSpec change)
 ```
 
@@ -123,6 +126,7 @@ QuizWeaver/
 
 - **Model access** (`src/llm_provider.py`, `src/model_gateway.py`): `get_provider(config, web_mode, task, teacher_id)` picks a route (`llm.route` from `model_routes.yaml`, or the legacy `llm.provider`), refuses it if it is less private than the task allows (`RoutePolicyError`), checks the teacher's monthly cap (`BudgetExceededError`), attaches the privacy guard, and returns `MockLLMProvider` or `LiteLLMProvider`. All errors are `ProviderError` subclasses with a teacher-facing `user_message`.
 - **Privacy guard** (`src/privacy_guard.py`): redacts every text part, records a summary for the Glass Box panel, restores pseudonyms in the reply.
+- **Service layer** (`src/services/`): every service takes a `RequestContext` (teacher, session, config, source) and dataclasses, is marked `@service(READS|WRITES, task=...)`, raises only `ServiceError`, and checks class-section ownership (`access.py`; `classes.owner_id` NULL = shared). Web routes, CLI commands and `/api/v1` call these, not generators. New API endpoints: add the service, one line in `ENDPOINTS` (`src/web/api_spec.py`), then `python scripts/export_openapi.py`.
 - **Agentic pipeline** (`src/agents.py`): Generator and Critic agents coordinated by `Orchestrator`, with deterministic pre-validation and per-question critic verdicts.
 - **Database** (`src/database.py`): lessons, classes, lesson logs, quizzes, questions, study sets, rubrics, standards, lesson plans, users, roster entries, never-send terms, gateway usage, and more.
 

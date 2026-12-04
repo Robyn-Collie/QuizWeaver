@@ -26,7 +26,7 @@ ignore = ["E501", "UP006", "UP035", "SIM105", "SIM115"]
 quote-style = "double"
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "sdk/python/tests"]
 python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]

@@ -2,16 +2,17 @@
 Standards browsing and reload CLI commands.
 """
 
-from src.cli import get_db_session
+from src.cli import cli_context, get_db_session
+from src.database import Standard
+from src.services import ServiceError
+from src.services import standards as standard_services
 from src.standards import (
     STANDARD_SETS,
     ensure_standard_set_loaded,
     get_standard_sets_in_db,
     list_standards,
     load_standard_set,
-    search_standards,
 )
-from src.database import Standard
 
 
 def register_standards_commands(subparsers):
@@ -27,6 +28,9 @@ def register_standards_commands(subparsers):
     p.add_argument("--search", type=str, help="Search text.")
     p.add_argument("--subject", type=str, help="Filter by subject.")
     p.add_argument("--grade", dest="grade_band", type=str, help="Filter by grade band.")
+
+    p = subparsers.add_parser("lookup-standard", help="Show one standard by its code, with its full text.")
+    p.add_argument("code", type=str, help='Standard code, e.g. "SOL 8.3".')
 
     # --- Reload Standards Command ---
     r = subparsers.add_parser(
@@ -57,14 +61,23 @@ def handle_browse_standards(config, args):
                 print(f"   Loaded {loaded} standards from {args.standard_set}")
 
         # Search or list
+        total = None
         if args.search:
-            results = search_standards(
-                session,
-                query_text=args.search,
-                subject=args.subject,
-                grade_band=args.grade_band,
-                standard_set=args.standard_set,
-            )
+            try:
+                found = standard_services.search_standards(
+                    cli_context(config, session),
+                    standard_services.StandardSearchRequest(
+                        q=args.search[:200],
+                        subject=args.subject or None,
+                        grade_band=args.grade_band or None,
+                        standard_set=args.standard_set or None,
+                        limit=50,
+                    ),
+                )
+            except ServiceError as err:
+                print(f"[FAIL] {err.user_message}")
+                return
+            results, total = found.results, found.total
         else:
             results = list_standards(
                 session,
@@ -95,9 +108,10 @@ def handle_browse_standards(config, args):
             desc = (std.description or "")[:60]
             print(f"{code:<15} {subject:<15} {grade:<8} {desc}")
 
-        if len(results) > 50:
-            print(f"\n... and {len(results) - 50} more. Use --search to narrow results.")
-        print(f"\nTotal: {len(results)} standards")
+        total = len(results) if total is None else total
+        if total > 50:
+            print(f"\n... and {total - 50} more. Use --search to narrow results.")
+        print(f"\nTotal: {total} standards")
     finally:
         session.close()
 
@@ -153,5 +167,33 @@ def handle_reload_standards(config, args):
         else:
             force_note = " (force overwrite)" if force else ""
             print(f"[OK] Loaded {total_loaded} standards across {len(sets_to_load)} set(s){force_note}.")
+    finally:
+        session.close()
+
+
+def handle_lookup_standard(config, args):
+    """Show one standard by code (same service as GET /api/v1/standards/lookup)."""
+    engine, session = get_db_session(config)
+    try:
+        try:
+            std = standard_services.lookup_standard(
+                cli_context(config, session), standard_services.StandardLookupRequest(code=args.code)
+            )
+        except ServiceError as err:
+            print(f"[FAIL] {err.user_message}")
+            return
+        print(f"{std.code} ({std.subject}, grades {std.grade_band or '?'})")
+        print(f"   {std.description}")
+        if std.full_text and std.full_text != std.description:
+            print(f"\n{std.full_text}")
+        for label, items in (
+            ("Essential knowledge", std.essential_knowledge),
+            ("Essential understandings", std.essential_understandings),
+            ("Essential skills", std.essential_skills),
+        ):
+            if items:
+                print(f"\n{label}:")
+                for item in items:
+                    print(f"   - {item}")
     finally:
         session.close()

@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+
+{% block title %}API tokens - QuizWeaver{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>API tokens</h1>
+</div>
+
+<p>
+    A token lets a script or another program use QuizWeaver's REST API (<code>/api/v1</code>) as you.
+    It can only reach your own classes and shared ones, and every model request still goes through the
+    privacy guard and your budget. A <strong>read</strong> token can look things up; a <strong>write</strong>
+    token can also create classes and generate quizzes. See <code>docs/api/QUICKSTART.md</code>.
+</p>
+
+{% if new_token %}
+<div class="alert alert-success" role="status">
+    <p><strong>Copy your new token now.</strong> QuizWeaver keeps only a fingerprint of it and cannot show it again.</p>
+    <p><code id="newToken" style="user-select: all; word-break: break-all;">{{ new_token }}</code></p>
+</div>
+{% endif %}
+
+{% if error %}
+<div class="alert alert-error">{{ error }}</div>
+{% endif %}
+
+<h2>Create a token</h2>
+<form method="POST" action="/settings/api-tokens" class="form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+    <input type="hidden" name="action" value="create">
+    <div class="form-group">
+        <label for="token_name">Name</label>
+        <input type="text" id="token_name" name="name" maxlength="100" placeholder="e.g. grading laptop" required>
+    </div>
+    <div class="form-group">
+        <label for="token_scope">Access</label>
+        <select id="token_scope" name="scope">
+            <option value="read" selected>Read only</option>
+            <option value="write">Read and write</option>
+        </select>
+    </div>
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Create token</button>
+    </div>
+</form>
+
+<h2>Your tokens</h2>
+{% if tokens %}
+<table class="table">
+    <thead>
+        <tr><th scope="col">Name</th><th scope="col">Starts with</th><th scope="col">Access</th><th scope="col">Last used</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr>
+    </thead>
+    <tbody>
+    {% for t in tokens %}
+        <tr>
+            <td>{{ t.name }}</td>
+            <td><code>{{ t.token_prefix }}...</code></td>
+            <td>{{ t.scope }}</td>
+            <td>{{ t.last_used_at.strftime("%Y-%m-%d %H:%M") if t.last_used_at else "never" }}</td>
+            <td>{{ "revoked" if t.revoked else "active" }}</td>
+            <td>
+                {% if not t.revoked %}
+                <form method="POST" action="/settings/api-tokens" style="display:inline">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                    <input type="hidden" name="action" value="revoke">
+                    <input type="hidden" name="token_id" value="{{ t.id }}">
+                    <button type="submit" class="btn btn-secondary btn-sm">Revoke</button>
+                </form>
+                {% endif %}
+            </td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p>No tokens yet.</p>
+{% endif %}
+{% endblock %}

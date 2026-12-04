@@ -1,6 +1,7 @@
 """Flask blueprints for QuizWeaver web frontend."""
 
 from src.web.blueprints.analytics import analytics_bp
+from src.web.blueprints.api_v1 import api_v1_bp
 from src.web.blueprints.auth import auth_bp
 from src.web.blueprints.classes import classes_bp
 from src.web.blueprints.content import content_bp
@@ -20,3 +21,4 @@ def register_blueprints(app):
     app.register_blueprint(analytics_bp)
     app.register_blueprint(settings_bp)
     app.register_blueprint(content_bp)
+    app.register_blueprint(api_v1_bp)

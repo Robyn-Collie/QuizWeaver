@@ -17,8 +17,7 @@ from flask import (
 from werkzeug.utils import secure_filename
 
 from src.llm_provider import ProviderError, get_provider, get_provider_info
-from src.privacy_guard import build_guard
-from src.privacy_terms import PrivateTermsUnavailableError, list_never_send, set_never_send
+from src.privacy_terms import list_never_send, set_never_send
 from src.standards import (
     STANDARD_SETS,
     ensure_standard_set_loaded,
@@ -31,7 +30,7 @@ from src.standards import (
     standards_count,
 )
 from src.web.auth import create_user
-from src.web.blueprints.helpers import _get_session, login_required
+from src.web.blueprints.helpers import _get_session, login_required, service_context
 from src.web.config_utils import save_config
 
 logger = logging.getLogger(__name__)
@@ -115,6 +114,51 @@ def settings():
     )
 
 
+@settings_bp.route("/settings/api-tokens", methods=["GET", "POST"])
+@login_required
+def api_tokens():
+    """Create, list and revoke the teacher's REST API tokens (ADR 0006)."""
+    from src.services import ServiceError
+    from src.services import tokens as token_services
+
+    ctx = service_context()
+    new_token = None
+    error = None
+    if ctx.teacher_id is None:
+        error = "API tokens belong to a teacher account. Sign in with your username to manage them."
+    elif request.method == "POST":
+        try:
+            action = request.form.get("action", "create")
+            if action not in ("create", "revoke"):
+                raise ServiceError("invalid_request", "Unknown action.")
+            if action == "revoke":
+                token_id = request.form.get("token_id", type=int)
+                if token_id is None:
+                    raise ServiceError("invalid_request", "Choose a token to revoke.")
+                revoked = token_services.revoke_token(ctx, token_services.RevokeTokenRequest(token_id=token_id))
+                flash(f"Token '{revoked.name}' revoked.", "success")
+                return redirect(url_for("settings.api_tokens"), code=303)
+            scope = request.form.get("scope", "read")
+            created = token_services.create_token(
+                ctx,
+                token_services.CreateTokenRequest(
+                    name=request.form.get("name", "").strip()[:100], scope=scope if scope == "write" else "read"
+                ),
+            )
+            new_token = created.token
+        except ServiceError as exc:
+            error = exc.user_message
+    tokens = token_services.list_tokens(ctx).items if ctx.teacher_id is not None else []
+    response = render_template("settings/api_tokens.html", tokens=tokens, new_token=new_token, error=error)
+    if new_token:
+        # The page shows a secret once; keep it out of caches.
+        from flask import make_response
+
+        response = make_response(response)
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 # --- API Audit Log (E2E testing/transparency) ---
 
 
@@ -132,14 +176,27 @@ def privacy_settings():
             flash(f"Never-send list saved ({len(terms)} term{'s' if len(terms) != 1 else ''}).", "success")
             return redirect(url_for("settings.privacy_settings"), code=303)
         if action == "check":
+            from dataclasses import asdict
+
+            from src.services import ServiceError
+            from src.services import privacy as privacy_services
+
             sample = request.form.get("sample", "")[:5000]
             try:
-                guard = build_guard(current_app.config["APP_CONFIG"])
-            except PrivateTermsUnavailableError as exc:
-                flash(str(exc), "error")
+                result = privacy_services.preview_redaction(
+                    service_context(), privacy_services.RedactionPreviewRequest(text=sample)
+                )
+            except ServiceError as exc:
+                flash(exc.user_message, "error")
                 return redirect(url_for("settings.privacy_settings"), code=303)
-            parts, redaction = guard.redact_parts([sample])
-            preview = {"text": parts[0], "summary": redaction.summary()}
+            preview = {
+                "text": result.text,
+                "summary": {
+                    "total": result.total,
+                    "by_category": result.by_category,
+                    "placeholders": [asdict(p) for p in result.placeholders],
+                },
+            }
     return render_template(
         "settings/privacy.html",
         never_send=list_never_send(session),
@@ -418,19 +475,23 @@ def standards_page():
     # 2. Standards with curriculum framework content (enrichment data)
     from src.database import Standard, StandardExcerpt
 
-    verified_rows = (
-        session.query(StandardExcerpt.standard_id)
-        .distinct()
-        .all()
-    )
+    verified_rows = session.query(StandardExcerpt.standard_id).distinct().all()
     verified_ids = {row[0] for row in verified_rows}
 
     # Also mark standards with enrichment data as verified
     enriched_rows = (
         session.query(Standard.id)
         .filter(
-            (Standard.essential_knowledge.isnot(None) & (Standard.essential_knowledge != '[]') & (Standard.essential_knowledge != '')) |
-            (Standard.essential_understandings.isnot(None) & (Standard.essential_understandings != '[]') & (Standard.essential_understandings != ''))
+            (
+                Standard.essential_knowledge.isnot(None)
+                & (Standard.essential_knowledge != "[]")
+                & (Standard.essential_knowledge != "")
+            )
+            | (
+                Standard.essential_understandings.isnot(None)
+                & (Standard.essential_understandings != "[]")
+                & (Standard.essential_understandings != "")
+            )
         )
         .all()
     )
@@ -529,48 +590,33 @@ def standard_detail(standard_id):
 @login_required
 def api_standards_search():
     """JSON API for standards autocomplete search."""
-    config = current_app.config["APP_CONFIG"]
-    session = _get_session()
-
-    # Auto-load the configured standard set if table is empty
-    total = standards_count(session)
-    if total == 0:
-        configured_set = config.get("standard_set", "sol")
-        ensure_standard_set_loaded(session, configured_set)
+    from src.services import standards as standard_services
 
     q = request.args.get("q", "").strip()
-    subject = request.args.get("subject", "").strip()
-    grade_band = request.args.get("grade_band", "").strip()
-    standard_set = request.args.get("standard_set", "").strip()
-
     if not q:
         return jsonify({"results": []})
 
-    results = search_standards(
-        session,
-        q,
-        subject=subject or None,
-        grade_band=grade_band or None,
-        standard_set=standard_set or None,
-    )
-    total_results = len(results)
-    limited = results[:50]
+    from src.services import ServiceError
+
+    try:
+        found = standard_services.search_standards(
+            service_context(),
+            standard_services.StandardSearchRequest(
+                q=q[:200],
+                subject=request.args.get("subject", "").strip() or None,
+                grade_band=request.args.get("grade_band", "").strip() or None,
+                standard_set=request.args.get("standard_set", "").strip() or None,
+                limit=50,
+            ),
+        )
+    except ServiceError as err:
+        return jsonify({"results": [], "error": err.user_message}), err.http_status
+    fields = ("id", "code", "description", "subject", "grade_band", "strand", "standard_set")
     return jsonify(
         {
-            "results": [
-                {
-                    "id": std.id,
-                    "code": std.code,
-                    "description": std.description,
-                    "subject": std.subject,
-                    "grade_band": std.grade_band,
-                    "strand": std.strand,
-                    "standard_set": std.standard_set or "sol",
-                }
-                for std in limited
-            ],
-            "total": total_results,
-            "truncated": total_results > 50,
+            "results": [{f: getattr(std, f) for f in fields} for std in found.results],
+            "total": found.total,
+            "truncated": found.truncated,
         }
     )
 
@@ -592,11 +638,7 @@ def api_standard_preview(standard_id):
         abort(404)
 
     ek = _json.loads(standard.essential_knowledge) if standard.essential_knowledge else []
-    eu = (
-        _json.loads(standard.essential_understandings)
-        if standard.essential_understandings
-        else []
-    )
+    eu = _json.loads(standard.essential_understandings) if standard.essential_understandings else []
     es = _json.loads(standard.essential_skills) if standard.essential_skills else []
     provenance = get_excerpts_for_standard(session, standard_id)
 
@@ -762,9 +804,7 @@ def upload_source_document():
         # Extract text using column-aware extraction for two-column PDFs
         pages_text = extract_columns_by_page(temp_path)
         parsed_data = parse_sol_curriculum_framework(pages_text)
-        updated_count = import_from_source_document(
-            session, doc.id, parsed_data
-        )
+        updated_count = import_from_source_document(session, doc.id, parsed_data)
 
         flash(
             f"Uploaded '{title}' ({doc.page_count or '?'} pages). "

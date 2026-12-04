@@ -5,6 +5,7 @@ import logging
 import os
 import re
 import uuid
+from dataclasses import asdict
 from io import BytesIO
 
 from flask import (
@@ -20,13 +21,13 @@ from flask import (
     url_for,
 )
 
-from src.classroom import get_class, list_classes
-from src.context_pack import get_pack, list_packs
+from src.context_pack import list_packs
 from src.cost_tracking import check_budget, estimate_pipeline_cost, get_cost_summary, get_monthly_total
-from src.database import Question, Quiz, Rubric
-from src.export import export_csv, export_docx, export_gift, export_pdf, export_qti, export_quizizz_csv
-from src.llm_provider import ProviderError, get_provider_info
-from src.quiz_generator import generate_quiz
+from src.database import Class, Question, Quiz, Rubric
+from src.llm_provider import get_provider_info
+from src.services import ServiceError, access
+from src.services import classes as class_services
+from src.services import quizzes as quiz_services
 from src.tts_generator import (
     bundle_audio_zip,
     generate_quiz_audio,
@@ -35,7 +36,7 @@ from src.tts_generator import (
     is_tts_available,
 )
 from src.variant_generator import READING_LEVELS
-from src.web.blueprints.helpers import ALLOWED_IMAGE_EXTENSIONS, _get_session, flash_generation_error, login_required
+from src.web.blueprints.helpers import ALLOWED_IMAGE_EXTENSIONS, _get_session, login_required, service_context
 from src.web.config_utils import save_config
 
 logger = logging.getLogger(__name__)
@@ -43,61 +44,60 @@ logger = logging.getLogger(__name__)
 quizzes_bp = Blueprint("quizzes", __name__)
 
 
+def _require_quiz_or_404(quiz_id):
+    """The quiz, if the signed-in teacher may use it; otherwise a 404."""
+    try:
+        return access.require_quiz(service_context(), quiz_id)
+    except ServiceError:
+        abort(404)
+
+
+def _require_question_json(question_id):
+    """(question, None) if the teacher may use it, else (None, a 404 JSON response)."""
+    try:
+        return access.require_question(service_context(), question_id), None
+    except ServiceError:
+        return None, (jsonify({"ok": False, "error": "Question not found"}), 404)
+
+
+def _require_quiz_json(quiz_id):
+    """(quiz, None) if the teacher may use it, else (None, a 404 JSON response)."""
+    try:
+        return access.require_quiz(service_context(), quiz_id), None
+    except ServiceError:
+        return None, (jsonify({"ok": False, "error": "Quiz not found"}), 404)
+
+
 @quizzes_bp.route("/quizzes")
 @login_required
 def quizzes_list():
-    """List all quizzes with class names, question counts, search, and pagination."""
-    session = _get_session()
-    query = session.query(Quiz)
-
-    # Apply optional filters
+    """List the teacher's quizzes with class names, question counts, search, and pagination."""
+    ctx = service_context()
     search_q = request.args.get("q", "").strip()
     status_filter = request.args.get("status")
     class_id_filter = request.args.get("class_id", type=int)
-
-    if search_q:
-        query = query.filter(Quiz.title.ilike(f"%{search_q}%"))
-    if status_filter:
-        query = query.filter(Quiz.status == status_filter)
-    if class_id_filter:
-        query = query.filter(Quiz.class_id == class_id_filter)
-
-    # Pagination
-    page = max(1, request.args.get("page", 1, type=int))
-    per_page = 20
-    total = query.count()
-    total_pages = max(1, (total + per_page - 1) // per_page)
-    if page > total_pages:
-        page = total_pages
-
-    quizzes = query.order_by(Quiz.created_at.desc()).offset((page - 1) * per_page).limit(per_page).all()
-    quiz_data = []
-    for q in quizzes:
-        class_obj = get_class(session, q.class_id) if q.class_id else None
-        question_count = session.query(Question).filter_by(quiz_id=q.id).count()
-        quiz_data.append(
-            {
-                "id": q.id,
-                "title": q.title,
-                "status": q.status,
-                "class_name": class_obj.name if class_obj else "N/A",
-                "question_count": question_count,
-                "created_at": q.created_at,
-            }
-        )
-
-    all_classes = list_classes(session)
+    result = quiz_services.list_quizzes(
+        ctx,
+        quiz_services.ListQuizzesRequest(
+            q=search_q,
+            status=status_filter or None,
+            class_id=class_id_filter,
+            page=max(1, request.args.get("page", 1, type=int) or 1),
+            per_page=20,
+        ),
+    )
+    all_classes = [{"id": c.id, "name": c.name} for c in class_services.list_classes(ctx).items]
 
     return render_template(
         "quizzes/list.html",
-        quizzes=quiz_data,
+        quizzes=result.items,
         all_classes=all_classes,
         search_q=search_q,
         status_filter=status_filter,
         class_id_filter=class_id_filter,
-        page=page,
-        total_pages=total_pages,
-        total=total,
+        page=result.page,
+        total_pages=result.total_pages,
+        total=result.total,
     )
 
 
@@ -105,63 +105,15 @@ def quizzes_list():
 @login_required
 def quiz_detail(quiz_id):
     """Show quiz detail with all questions and parsed answer data."""
-    session = _get_session()
-    quiz = session.query(Quiz).filter_by(id=quiz_id).first()
-    if not quiz:
+    ctx = service_context()
+    try:
+        detail = quiz_services.get_quiz(ctx, quiz_services.GetQuizRequest(quiz_id=quiz_id))
+    except ServiceError:
         abort(404)
-
-    questions = session.query(Question).filter_by(quiz_id=quiz_id).order_by(Question.sort_order, Question.id).all()
-    class_obj = get_class(session, quiz.class_id) if quiz.class_id else None
-
-    parsed_questions = []
-    for q in questions:
-        data = q.data
-        if isinstance(data, str):
-            data = json.loads(data)
-        parsed_questions.append(
-            {
-                "id": q.id,
-                "type": q.question_type,
-                "title": q.title,
-                "text": q.text,
-                "points": q.points,
-                "data": data,
-                "saved_to_bank": bool(getattr(q, "saved_to_bank", 0)),
-            }
-        )
-
-    # Parse style_profile for template use
-    style_profile = quiz.style_profile
-    if isinstance(style_profile, str):
-        try:
-            style_profile = json.loads(style_profile)
-        except (json.JSONDecodeError, ValueError):
-            style_profile = {}
-    if not isinstance(style_profile, dict):
-        style_profile = {}
-
-    # Ensure sol_standards is a list, not a JSON string
-    sol_val = style_profile.get("sol_standards")
-    if isinstance(sol_val, str):
-        try:
-            parsed = json.loads(sol_val)
-            if isinstance(parsed, list):
-                style_profile["sol_standards"] = parsed
-            else:
-                style_profile["sol_standards"] = [sol_val] if sol_val.strip() else []
-        except (json.JSONDecodeError, ValueError):
-            # Comma-separated string fallback
-            style_profile["sol_standards"] = [s.strip() for s in sol_val.split(",") if s.strip()]
-
-    # Parse generation metadata for Glass Box display
-    generation_metadata = getattr(quiz, "generation_metadata", None)
-    if isinstance(generation_metadata, str):
-        try:
-            generation_metadata = json.loads(generation_metadata)
-        except (json.JSONDecodeError, ValueError):
-            generation_metadata = None
-    if not isinstance(generation_metadata, dict):
-        generation_metadata = None
+    session = ctx.session
+    quiz = session.get(Quiz, quiz_id)
+    class_obj = session.get(Class, quiz.class_id) if quiz.class_id else None
+    parsed_questions = [asdict(q) for q in detail.questions]
 
     # Variant lineage info
     parent_quiz = None
@@ -182,8 +134,8 @@ def quiz_detail(quiz_id):
         quiz=quiz,
         questions=parsed_questions,
         class_obj=class_obj,
-        style_profile=style_profile,
-        generation_metadata=generation_metadata,
+        style_profile=detail.style_profile,
+        generation_metadata=detail.generation_metadata,
         parent_quiz=parent_quiz,
         variant_count=variant_count,
         rubrics=rubrics,
@@ -197,28 +149,23 @@ def quiz_detail(quiz_id):
 @login_required
 def class_quizzes(class_id):
     """List quizzes filtered to a specific class."""
-    session = _get_session()
-    class_obj = get_class(session, class_id)
-    if not class_obj:
+    ctx = service_context()
+    try:
+        class_obj = access.require_class(ctx, class_id)
+    except ServiceError:
         abort(404)
-
-    quizzes = session.query(Quiz).filter_by(class_id=class_id).order_by(Quiz.created_at.desc()).all()
-    quiz_data = []
-    for q in quizzes:
-        question_count = session.query(Question).filter_by(quiz_id=q.id).count()
-        quiz_data.append(
-            {
-                "id": q.id,
-                "title": q.title,
-                "status": q.status,
-                "class_name": class_obj.name,
-                "question_count": question_count,
-                "created_at": q.created_at,
-            }
+    quizzes, page = [], 1
+    while True:  # every quiz for the class, as before (no pagination on this page)
+        result = quiz_services.list_quizzes(
+            ctx, quiz_services.ListQuizzesRequest(class_id=class_id, page=page, per_page=100)
         )
+        quizzes.extend(result.items)
+        if page >= result.total_pages:
+            break
+        page += 1
     return render_template(
         "quizzes/list.html",
-        quizzes=quiz_data,
+        quizzes=quizzes,
         class_obj=class_obj,
     )
 
@@ -229,108 +176,28 @@ def class_quizzes(class_id):
 @quizzes_bp.route("/quizzes/<int:quiz_id>/export/<format_name>")
 @login_required
 def quiz_export(quiz_id, format_name):
-    """Download a quiz in the requested format (csv, docx, gift, pdf, qti).
+    """Download a quiz in the requested format (csv, docx, gift, pdf, qti, quizizz).
 
     Pass ``?student=1`` to get a student-friendly export (no answers
     highlighted, no cognitive levels, no answer key inline).
     """
-    if format_name not in ("csv", "docx", "gift", "pdf", "qti", "quizizz"):
+    if format_name not in quiz_services.EXPORT_FORMATS:
         abort(404)
-
-    session = _get_session()
-    quiz = session.query(Quiz).filter_by(id=quiz_id).first()
-    if not quiz:
-        abort(404)
-
-    questions = session.query(Question).filter_by(quiz_id=quiz_id).order_by(Question.sort_order, Question.id).all()
-
-    student_mode = request.args.get("student") == "1"
-
-    # Parse style_profile
-    style_profile = quiz.style_profile
-    if isinstance(style_profile, str):
-        try:
-            style_profile = json.loads(style_profile)
-        except (json.JSONDecodeError, ValueError):
-            style_profile = {}
-    if not isinstance(style_profile, dict):
-        style_profile = {}
-
-    # Ensure sol_standards is a list, not a JSON string
-    sol_val = style_profile.get("sol_standards")
-    if isinstance(sol_val, str):
-        try:
-            parsed = json.loads(sol_val)
-            if isinstance(parsed, list):
-                style_profile["sol_standards"] = parsed
-            else:
-                style_profile["sol_standards"] = [sol_val] if sol_val.strip() else []
-        except (json.JSONDecodeError, ValueError):
-            style_profile["sol_standards"] = [s.strip() for s in sol_val.split(",") if s.strip()]
-
-    # Sanitize title for filename
-    safe_title = re.sub(r"[^\w\s\-]", "", quiz.title or "quiz")
-    safe_title = re.sub(r"\s+", "_", safe_title.strip())[:80] or "quiz"
-    suffix = "_student" if student_mode else ""
-    image_dir = _get_upload_dir()
-    # Include audio references in exports when audio has been generated
-    quiz_audio_dir = get_quiz_audio_dir(quiz_id) if has_audio(quiz_id) else None
-
-    if format_name == "csv":
-        csv_str = export_csv(quiz, questions, style_profile, student_mode=student_mode)
-        buf = BytesIO(csv_str.encode("utf-8"))
-        return send_file(
-            buf,
-            as_attachment=True,
-            download_name=f"{safe_title}{suffix}.csv",
-            mimetype="text/csv",
+    try:
+        result = quiz_services.export_quiz(
+            service_context(),
+            quiz_services.ExportQuizRequest(
+                quiz_id=quiz_id, format=format_name, student_mode=request.args.get("student") == "1"
+            ),
         )
-    elif format_name == "docx":
-        buf = export_docx(
-            quiz, questions, style_profile, student_mode=student_mode, image_dir=image_dir, audio_dir=quiz_audio_dir
-        )
-        return send_file(
-            buf,
-            as_attachment=True,
-            download_name=f"{safe_title}{suffix}.docx",
-            mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        )
-    elif format_name == "gift":
-        gift_str = export_gift(quiz, questions)
-        buf = BytesIO(gift_str.encode("utf-8"))
-        return send_file(
-            buf,
-            as_attachment=True,
-            download_name=f"{safe_title}.gift.txt",
-            mimetype="text/plain",
-        )
-    elif format_name == "pdf":
-        buf = export_pdf(
-            quiz, questions, style_profile, student_mode=student_mode, image_dir=image_dir, audio_dir=quiz_audio_dir
-        )
-        return send_file(
-            buf,
-            as_attachment=True,
-            download_name=f"{safe_title}{suffix}.pdf",
-            mimetype="application/pdf",
-        )
-    elif format_name == "qti":
-        buf = export_qti(quiz, questions, image_dir=image_dir, audio_dir=quiz_audio_dir)
-        return send_file(
-            buf,
-            as_attachment=True,
-            download_name=f"{safe_title}.qti.zip",
-            mimetype="application/zip",
-        )
-    elif format_name == "quizizz":
-        csv_str = export_quizizz_csv(quiz, questions, style_profile)
-        buf = BytesIO(csv_str.encode("utf-8"))
-        return send_file(
-            buf,
-            as_attachment=True,
-            download_name=f"{safe_title}_quizizz.csv",
-            mimetype="text/csv",
-        )
+    except ServiceError as err:
+        abort(404 if err.code == "not_found" else err.http_status, description=err.user_message)
+    return send_file(
+        BytesIO(result.content),
+        as_attachment=True,
+        download_name=result.filename,
+        mimetype=result.mimetype,
+    )
 
 
 # --- Quiz Editing API ---
@@ -341,9 +208,9 @@ def quiz_export(quiz_id, format_name):
 def api_quiz_title(quiz_id):
     """Update quiz title."""
     session = _get_session()
-    quiz = session.query(Quiz).filter_by(id=quiz_id).first()
-    if not quiz:
-        return jsonify({"ok": False, "error": "Quiz not found"}), 404
+    quiz, error = _require_quiz_json(quiz_id)
+    if error:
+        return error
     data = request.get_json(silent=True) or {}
     title = (data.get("title") or "").strip()
     if not title:
@@ -358,9 +225,9 @@ def api_quiz_title(quiz_id):
 def api_question_edit(question_id):
     """Update question text, points, type, options, correct answer."""
     session = _get_session()
-    question = session.query(Question).filter_by(id=question_id).first()
-    if not question:
-        return jsonify({"ok": False, "error": "Question not found"}), 404
+    question, error = _require_question_json(question_id)
+    if error:
+        return error
     payload = request.get_json(silent=True) or {}
 
     # Update scalar fields
@@ -420,9 +287,9 @@ def api_question_edit(question_id):
 def api_question_delete(question_id):
     """Delete a question from its quiz."""
     session = _get_session()
-    question = session.query(Question).filter_by(id=question_id).first()
-    if not question:
-        return jsonify({"ok": False, "error": "Question not found"}), 404
+    question, error = _require_question_json(question_id)
+    if error:
+        return error
     session.delete(question)
     session.commit()
     return jsonify({"ok": True})
@@ -433,9 +300,9 @@ def api_question_delete(question_id):
 def api_quiz_reorder(quiz_id):
     """Reorder questions within a quiz."""
     session = _get_session()
-    quiz = session.query(Quiz).filter_by(id=quiz_id).first()
-    if not quiz:
-        return jsonify({"ok": False, "error": "Quiz not found"}), 404
+    quiz, error = _require_quiz_json(quiz_id)
+    if error:
+        return error
     payload = request.get_json(silent=True) or {}
     question_ids = payload.get("question_ids", [])
 
@@ -507,9 +374,9 @@ def api_upload_image():
 def api_question_image_upload(question_id):
     """Upload an image for a question."""
     session = _get_session()
-    question = session.query(Question).filter_by(id=question_id).first()
-    if not question:
-        return jsonify({"ok": False, "error": "Question not found"}), 404
+    question, error = _require_question_json(question_id)
+    if error:
+        return error
 
     file, ext_or_error = _validate_image_file()
     if file is None:
@@ -540,9 +407,9 @@ def api_question_image_upload(question_id):
 def api_question_image_remove(question_id):
     """Remove image reference from a question (does not delete file)."""
     session = _get_session()
-    question = session.query(Question).filter_by(id=question_id).first()
-    if not question:
-        return jsonify({"ok": False, "error": "Question not found"}), 404
+    question, error = _require_question_json(question_id)
+    if error:
+        return error
 
     q_data = question.data
     if isinstance(q_data, str):
@@ -565,9 +432,9 @@ def api_question_image_remove(question_id):
 def api_question_image_description_remove(question_id):
     """Clear the image_description field from a question's data."""
     session = _get_session()
-    question = session.query(Question).filter_by(id=question_id).first()
-    if not question:
-        return jsonify({"ok": False, "error": "Question not found"}), 404
+    question, error = _require_question_json(question_id)
+    if error:
+        return error
 
     q_data = question.data
     if isinstance(q_data, str):
@@ -588,21 +455,17 @@ def api_question_image_description_remove(question_id):
 @quizzes_bp.route("/api/questions/<int:question_id>/regenerate", methods=["POST"])
 @login_required
 def api_question_regenerate(question_id):
-    """Regenerate a single question using the LLM."""
-    session = _get_session()
-    question = session.query(Question).filter_by(id=question_id).first()
-    if not question:
-        return jsonify({"ok": False, "error": "Question not found"}), 404
-
+    """Regenerate a single question using the configured model."""
     payload = request.get_json(silent=True) or {}
-    teacher_notes = (payload.get("teacher_notes") or "").strip()
-
-    config = current_app.config["APP_CONFIG"]
-    from src.question_regenerator import regenerate_question
-
-    result = regenerate_question(session, question_id, teacher_notes, config)
-    if result is None:
-        return jsonify({"ok": False, "error": "Regeneration failed"}), 500
+    try:
+        result = quiz_services.regenerate_question(
+            service_context(),
+            quiz_services.RegenerateQuestionRequest(
+                question_id=question_id, teacher_notes=str(payload.get("teacher_notes") or "")[:2000]
+            ),
+        )
+    except ServiceError as err:
+        return jsonify({"ok": False, "error": err.user_message}), err.http_status
 
     return jsonify(
         {
@@ -611,12 +474,8 @@ def api_question_regenerate(question_id):
                 "id": result.id,
                 "text": result.text,
                 "points": result.points,
-                "question_type": result.question_type,
-                "data": result.data
-                if isinstance(result.data, dict)
-                else json.loads(result.data)
-                if isinstance(result.data, str)
-                else {},
+                "question_type": result.type,
+                "data": result.data,
             },
         }
     )
@@ -628,25 +487,38 @@ def api_question_regenerate(question_id):
 @quizzes_bp.route("/generate")
 @login_required
 def generate_redirect():
-    """Redirect /generate to the active class's generate page, or class list."""
-    session = _get_session()
-    classes = list_classes(session)
+    """Redirect /generate to the first class's generate page, or the new-class form."""
+    classes = class_services.list_classes(service_context()).items
     if classes:
-        return redirect(f"/classes/{classes[0]['id']}/generate")
+        return redirect(f"/classes/{classes[0].id}/generate")
     flash("Create a class first before generating a quiz.", "info")
     return redirect("/classes/new")
+
+
+def _render_generate_form(class_obj, config, error=None):
+    extra = {"error": error} if error else {}
+    return render_template(
+        "quizzes/generate.html",
+        class_obj=class_obj,
+        providers=get_provider_info(config),
+        current_provider=config.get("llm", {}).get("provider", "mock"),
+        last_provider=config.get("last_provider", {}).get("quiz", ""),
+        context_packs=list_packs(_get_session(), class_obj.id),
+        **extra,
+    )
 
 
 @quizzes_bp.route("/classes/<int:class_id>/generate", methods=["GET", "POST"])
 @login_required
 def quiz_generate(class_id):
     """Generate a quiz for a class via form POST or render the form on GET."""
-    session = _get_session()
-    class_obj = get_class(session, class_id)
-    if not class_obj:
+    ctx = service_context()
+    try:
+        class_obj = access.require_class(ctx, class_id)
+    except ServiceError:
         abort(404)
 
-    config = current_app.config["APP_CONFIG"]
+    config = ctx.config
 
     if request.method == "POST":
         try:
@@ -657,14 +529,8 @@ def quiz_generate(class_id):
         sol_raw = request.form.get("sol_standards", "").strip()
         sol_standards = [s.strip() for s in sol_raw.split(",") if s.strip()] if sol_raw else None
 
-        # Parse topics and content text (F1 + F3)
-        topics = request.form.get("topics", "").strip()
-        content_text = request.form.get("content_text", "").strip()
-
-        # Parse independent question types (F6)
-        question_types = request.form.getlist("question_types")
-        if not question_types:
-            question_types = ["mc", "tf"]  # sensible default
+        # Parse independent question types (F6); default to multiple choice and true/false
+        question_types = request.form.getlist("question_types") or ["mc", "tf"]
 
         # Parse cognitive framework fields
         cognitive_framework = request.form.get("cognitive_framework", "").strip() or None
@@ -686,65 +552,43 @@ def quiz_generate(class_id):
         # Optional saved context pack (ADR 0004); it must belong to this class
         raw_pack_id = request.form.get("context_pack_id", "").strip()
         context_pack_id = int(raw_pack_id) if raw_pack_id.isdigit() else None
-        if raw_pack_id and (context_pack_id is None or get_pack(session, context_pack_id, class_id) is None):
-            abort(404)
+        if raw_pack_id and context_pack_id is None:
+            abort(404)  # the service checks the pack belongs to this class
 
         try:
-            quiz = generate_quiz(
-                session,
-                class_id=class_id,
-                config=config,
-                num_questions=num_questions,
-                grade_level=grade_level,
-                sol_standards=sol_standards,
-                cognitive_framework=cognitive_framework,
-                cognitive_distribution=cognitive_distribution,
-                difficulty=difficulty,
-                provider_name=provider_override,
-                topics=topics,
-                content_text=content_text,
-                question_types=question_types,
-                context_pack_id=context_pack_id,
+            quiz = quiz_services.generate_quiz(
+                ctx,
+                quiz_services.GenerateQuizRequest(
+                    class_id=class_id,
+                    num_questions=num_questions,
+                    grade_level=grade_level,
+                    standards=sol_standards,
+                    topics=request.form.get("topics", "").strip(),
+                    content_text=request.form.get("content_text", "").strip(),
+                    question_types=question_types,
+                    cognitive_framework=cognitive_framework,
+                    cognitive_distribution=cognitive_distribution,
+                    difficulty=difficulty,
+                    provider=provider_override,
+                    context_pack_id=context_pack_id,
+                ),
             )
-        except ProviderError as pe:
-            quiz = None
-            flash(pe.user_message, "error")
-        except Exception as e:
-            quiz = None
-            flash_generation_error("Quiz generation", e)
-
-        if quiz:
-            # Remember last-used provider for quiz generation
-            if provider_override:
-                config.setdefault("last_provider", {})["quiz"] = provider_override
-                save_config(config)
-            flash("Quiz generated successfully.", "success")
-            return redirect(url_for("quizzes.quiz_detail", quiz_id=quiz.id), code=303)
-        else:
-            providers = get_provider_info(config)
-            current_provider = config.get("llm", {}).get("provider", "mock")
-            last_quiz_provider = config.get("last_provider", {}).get("quiz", "")
-            return render_template(
-                "quizzes/generate.html",
-                class_obj=class_obj,
-                providers=providers,
-                current_provider=current_provider,
-                last_provider=last_quiz_provider,
-                context_packs=list_packs(session, class_id),
-                error="Quiz generation failed. Check your provider settings and try again.",
+        except ServiceError as err:
+            if err.code == "not_found":
+                abort(404)
+            flash(err.user_message, "error")
+            return _render_generate_form(
+                class_obj, config, error="Quiz generation failed. Check your provider settings and try again."
             )
 
-    providers = get_provider_info(config)
-    current_provider = config.get("llm", {}).get("provider", "mock")
-    last_quiz_provider = config.get("last_provider", {}).get("quiz", "")
-    return render_template(
-        "quizzes/generate.html",
-        class_obj=class_obj,
-        providers=providers,
-        current_provider=current_provider,
-        last_provider=last_quiz_provider,
-        context_packs=list_packs(session, class_id),
-    )
+        # Remember last-used provider for quiz generation
+        if provider_override:
+            config.setdefault("last_provider", {})["quiz"] = provider_override
+            save_config(config)
+        flash("Quiz generated successfully.", "success")
+        return redirect(url_for("quizzes.quiz_detail", quiz_id=quiz.id), code=303)
+
+    return _render_generate_form(class_obj, config)
 
 
 # --- Cost Estimate API ---
@@ -906,9 +750,9 @@ def api_image_search():
 def api_question_image_from_url(question_id):
     """Download an image from a URL and attach it to a question."""
     session = _get_session()
-    question = session.query(Question).filter_by(id=question_id).first()
-    if not question:
-        return jsonify({"ok": False, "error": "Question not found"}), 404
+    question, error = _require_question_json(question_id)
+    if error:
+        return error
 
     payload = request.get_json(silent=True) or {}
     image_url = (payload.get("url") or "").strip()
@@ -997,9 +841,9 @@ def quiz_generate_audio(quiz_id):
         return jsonify({"ok": False, "error": "gTTS is not installed. Run: pip install gtts"}), 400
 
     session = _get_session()
-    quiz = session.query(Quiz).filter_by(id=quiz_id).first()
-    if not quiz:
-        return jsonify({"ok": False, "error": "Quiz not found"}), 404
+    quiz, error = _require_quiz_json(quiz_id)
+    if error:
+        return error
 
     questions = session.query(Question).filter_by(quiz_id=quiz_id).order_by(Question.sort_order, Question.id).all()
 
@@ -1031,6 +875,7 @@ def quiz_generate_audio(quiz_id):
 @login_required
 def quiz_serve_audio(quiz_id, question_id):
     """Serve a single question's audio MP3 file."""
+    _require_quiz_or_404(quiz_id)
     audio_dir = get_quiz_audio_dir(quiz_id)
     filepath = os.path.join(audio_dir, f"q{question_id}.mp3")
     if not os.path.isfile(filepath):
@@ -1042,10 +887,7 @@ def quiz_serve_audio(quiz_id, question_id):
 @login_required
 def quiz_download_audio(quiz_id):
     """Download all audio files for a quiz as a ZIP archive."""
-    session = _get_session()
-    quiz = session.query(Quiz).filter_by(id=quiz_id).first()
-    if not quiz:
-        abort(404)
+    quiz = _require_quiz_or_404(quiz_id)
 
     audio_dir = get_quiz_audio_dir(quiz_id)
     if not has_audio(quiz_id):
