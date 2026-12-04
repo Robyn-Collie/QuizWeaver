@@ -32,12 +32,12 @@ MCP server). Write "language-model-assisted", never "AI-powered".
 ```bash
 python -m venv .venv
 source .venv/bin/activate                              # Windows: .venv\Scripts\activate
-pip install --require-hashes -r requirements.lock      # or, with uv: uv pip install --require-hashes -r requirements.lock
+pip install --require-hashes -r requirements.lock -r requirements-dev.lock   # or the same with uv pip
 
 python -m pytest -q                         # tests/ and sdk/python/tests/
 python main.py eval gate --route mock       # eval gate (CI runs this on every PR)
 python scripts/export_openapi.py            # after changing ENDPOINTS or a service dataclass
-ruff check . && ruff format .               # lint and format
+ruff check . && ruff format . && mypy      # lint, format, type check
 python main.py --help                       # every CLI command
 ```
 

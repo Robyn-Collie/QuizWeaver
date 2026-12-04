@@ -11,10 +11,10 @@ configuration format. Such changes are listed under **Changed** or **Removed** w
 
 ### Changed
 
-- Modernized developer tooling (pending: a separate pull request, not yet merged): ruff settings raised to the
-  Python 3.10 target, type checking with mypy, and uv-based environment setup. This also fixes the
-  lint errors that made CI's `lint` job fail on `main`. See that pull request and its ADR for the
-  exact commands.
+- Modernized developer tooling (#59, ADR 0011): ruff targets Python 3.10 with a wider rule set,
+  `mypy --strict` runs in CI on the service layer, model gateway, privacy guard and MCP server, and
+  development tools are pinned with hashes in `requirements-dev.lock`. This also fixes the lint
+  errors that made CI's `lint` job fail on `main`.
 
 ## [0.13.0] - 2026-12-04
 

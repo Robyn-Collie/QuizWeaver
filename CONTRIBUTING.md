@@ -16,8 +16,8 @@ You need Python 3.10 or newer. Dependencies are pinned and hash-locked, so insta
 python -m venv .venv
 # Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
 pip install uv
-uv pip install --require-hashes -r requirements.lock
-# Without uv: pip install --require-hashes -r requirements.lock
+uv pip install --require-hashes -r requirements.lock -r requirements-dev.lock
+# Without uv: pip install --require-hashes -r requirements.lock -r requirements-dev.lock
 
 python main.py --help
 ```
@@ -52,11 +52,12 @@ request. [docs/EVALUATION.md](docs/EVALUATION.md) explains how.
 
 ### Lint and format
 
-CI runs ruff. Before you push:
+CI runs ruff and mypy (versions pinned in `requirements-dev.lock`). Before you push:
 
 ```bash
 ruff check .
 ruff format .
+mypy
 ```
 
 The exact tool versions and any type checking are set by the project's tooling configuration
