@@ -456,7 +456,9 @@ class LiteLLMProvider(LLMProvider):
             logging.getLogger(__name__).warning("Could not record model usage for budgets", exc_info=True)
         if usage:
             try:
-                log_api_call(self.route.name, self.route.model, input_tokens, output_tokens)
+                # Pass the gateway's cost so the cost log agrees with the ledger
+                # (a free local route is $0, not priced from the table).
+                log_api_call(self.route.name, self.route.model, input_tokens, output_tokens, cost=cost)
             except Exception:
                 logging.getLogger(__name__).debug("cost log write failed", exc_info=True)
         _log_api_call(self.route.name, self.route.model, prompt_text, text, input_tokens, output_tokens, duration_ms)

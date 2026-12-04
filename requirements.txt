@@ -11,6 +11,9 @@ flask-wtf==1.2.2
 # Model gateway: one client for every provider (see docs/adr/0002-model-gateway.md).
 # Exact pin, installed from requirements.lock with --require-hashes.
 litellm==1.108.9
+# LiteLLM retries failed calls (llm.num_retries) through tenacity, an optional
+# dependency it does not install itself.
+tenacity==9.2.1
 # Credentials for Vertex AI routes (application-default credentials)
 google-auth==2.62.2
 # Optional OAuth sign-in, off by default (see docs/adr/0008-optional-oauth.md)

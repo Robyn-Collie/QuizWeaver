@@ -9,6 +9,18 @@ configuration format. Such changes are listed under **Changed** or **Removed** w
 
 ## [Unreleased]
 
+### Fixed
+
+- **Free local routes no longer show a cost in `cost-summary`.** The gateway now passes the cost
+  it records in the usage ledger to the cost log, so the cost log no longer prices a free local
+  call from the pricing table. Before, `cost-summary` and the daily cost limit counted Ollama calls
+  as paid ones.
+- **Model retries work, and failed calls report their real error.** LiteLLM retries a failed call
+  (`llm.num_retries`, default 2) through `tenacity`, which was not installed. Every failure then
+  read "tenacity import failed please run `pip install tenacity`" instead of, for example, a
+  timeout, and nothing was retried. `tenacity` 9.2.1 is now pinned in `requirements.txt` and
+  `requirements.lock`; reinstall from the lock to pick it up.
+
 ## [0.13.0] - 2026-12-04
 
 Every language-model request now passes a deterministic privacy guard and a policy-routed gateway.
