@@ -298,7 +298,7 @@ The teacher will add or generate the actual image later. Do NOT include "image" 
                             q["correct_index"] = idx
                     # If answer is the text of the option
                     elif ans in q["options"]:
-                            q["correct_index"] = q["options"].index(ans)
+                        q["correct_index"] = q["options"].index(ans)
 
                 # Normalize cognitive level fields
                 if "cognitive_level" not in q:

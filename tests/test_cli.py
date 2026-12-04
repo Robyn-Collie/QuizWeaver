@@ -2102,6 +2102,8 @@ class TestMcpCommand:
         assert started["identity"].username == "alice"
         assert started["identity"].read_only is True
         assert capsys.readouterr().out == ""
+
+
 # Model Lab commands (ADR 0010)
 # ---------------------------------------------------------------------------
 

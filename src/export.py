@@ -1161,7 +1161,9 @@ def export_pdf(
     for i, q in enumerate(questions):
         nq = normalize_question(q, i)
         normalized.append(nq)
-        y = _pdf_draw_question(c, nq, y, width, height, student_mode=student_mode, image_dir=image_dir, audio_dir=audio_dir)
+        y = _pdf_draw_question(
+            c, nq, y, width, height, student_mode=student_mode, image_dir=image_dir, audio_dir=audio_dir
+        )
 
     # --- Answer Key (new page) — teacher mode only ---
     if not student_mode:
@@ -2096,13 +2098,11 @@ def _qti_image_html(image_ref: str) -> str:
     return (
         f"&lt;p&gt;&lt;img src=&quot;%24IMS-CC-FILEBASE%24"
         f"/images/{_xml_escape(image_ref)}&quot; "
-        f'alt=&quot;Question image&quot;/&gt;&lt;/p&gt;'
+        f"alt=&quot;Question image&quot;/&gt;&lt;/p&gt;"
     )
 
 
-def export_qti(
-    quiz, questions, image_dir: str | None = None, audio_dir: str | None = None
-) -> io.BytesIO:
+def export_qti(quiz, questions, image_dir: str | None = None, audio_dir: str | None = None) -> io.BytesIO:
     """Export quiz as a QTI 1.2 ZIP package (Canvas-compatible).
 
     Args:
@@ -2197,9 +2197,7 @@ def export_qti(
         item_parts.append(item_xml)
 
     # Assemble assessment XML
-    assessment_xml = _QTI_ASSESSMENT_HEADER.format(
-        assessment_id=assessment_id, title=title
-    )
+    assessment_xml = _QTI_ASSESSMENT_HEADER.format(assessment_id=assessment_id, title=title)
     assessment_xml += "\n".join(item_parts)
     assessment_xml += "\n" + _QTI_ASSESSMENT_FOOTER
 

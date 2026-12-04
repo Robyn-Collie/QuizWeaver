@@ -207,9 +207,7 @@ def get_pacing_guide(session: Session, guide_id: int) -> PacingGuide | None:
     return session.query(PacingGuide).filter_by(id=guide_id).first()
 
 
-def list_pacing_guides(
-    session: Session, class_id: int | None = None
-) -> list[PacingGuide]:
+def list_pacing_guides(session: Session, class_id: int | None = None) -> list[PacingGuide]:
     """List all pacing guides, optionally filtered by class.
 
     Args:
@@ -243,9 +241,7 @@ def delete_pacing_guide(session: Session, guide_id: int) -> bool:
     return True
 
 
-def update_pacing_guide(
-    session: Session, guide_id: int, **kwargs: Any
-) -> PacingGuide | None:
+def update_pacing_guide(session: Session, guide_id: int, **kwargs: Any) -> PacingGuide | None:
     """Update pacing guide metadata.
 
     Args:
@@ -314,21 +310,12 @@ def add_unit(
     if end_week < start_week:
         raise ValueError("end_week must be >= start_week.")
     if end_week > guide.total_weeks:
-        raise ValueError(
-            f"end_week ({end_week}) exceeds total_weeks ({guide.total_weeks})."
-        )
+        raise ValueError(f"end_week ({end_week}) exceeds total_weeks ({guide.total_weeks}).")
     if assessment_type and assessment_type not in ASSESSMENT_TYPES:
-        raise ValueError(
-            f"Invalid assessment_type '{assessment_type}'. "
-            f"Valid types: {ASSESSMENT_TYPES}"
-        )
+        raise ValueError(f"Invalid assessment_type '{assessment_type}'. Valid types: {ASSESSMENT_TYPES}")
 
     # Check for week overlap with existing units
-    existing_units = (
-        session.query(PacingGuideUnit)
-        .filter_by(pacing_guide_id=guide_id)
-        .all()
-    )
+    existing_units = session.query(PacingGuideUnit).filter_by(pacing_guide_id=guide_id).all()
     for eu in existing_units:
         if start_week <= eu.end_week and end_week >= eu.start_week:
             raise ValueError(
@@ -449,10 +436,7 @@ def generate_from_template(
         ValueError: If template_name is not recognized.
     """
     if template_name not in PACING_TEMPLATES:
-        raise ValueError(
-            f"Unknown template '{template_name}'. "
-            f"Available: {list(PACING_TEMPLATES.keys())}"
-        )
+        raise ValueError(f"Unknown template '{template_name}'. Available: {list(PACING_TEMPLATES.keys())}")
 
     template = PACING_TEMPLATES[template_name]
     guide = create_pacing_guide(
@@ -557,10 +541,7 @@ def get_current_unit(
         current_week = 1  # Default to first week if not specified
 
     units = (
-        session.query(PacingGuideUnit)
-        .filter_by(pacing_guide_id=guide_id)
-        .order_by(PacingGuideUnit.start_week)
-        .all()
+        session.query(PacingGuideUnit).filter_by(pacing_guide_id=guide_id).order_by(PacingGuideUnit.start_week).all()
     )
     for unit in units:
         if unit.start_week <= current_week <= unit.end_week:
@@ -595,10 +576,7 @@ def get_progress(session: Session, guide_id: int) -> dict[str, Any]:
         }
 
     units = (
-        session.query(PacingGuideUnit)
-        .filter_by(pacing_guide_id=guide_id)
-        .order_by(PacingGuideUnit.unit_number)
-        .all()
+        session.query(PacingGuideUnit).filter_by(pacing_guide_id=guide_id).order_by(PacingGuideUnit.unit_number).all()
     )
 
     if not units:
@@ -610,11 +588,7 @@ def get_progress(session: Session, guide_id: int) -> dict[str, Any]:
         }
 
     # Get all lesson logs for this class
-    lesson_logs = (
-        session.query(LessonLog)
-        .filter_by(class_id=guide.class_id)
-        .all()
-    )
+    lesson_logs = session.query(LessonLog).filter_by(class_id=guide.class_id).all()
 
     # Collect all taught topics and standards from lesson logs
     taught_topics = set()
@@ -637,12 +611,8 @@ def get_progress(session: Session, guide_id: int) -> dict[str, Any]:
 
         # A unit is "covered" if at least one of its topics or standards
         # has been taught
-        topic_matches = [
-            t for t in unit_topics if t.lower().strip() in taught_topics
-        ]
-        standard_matches = [
-            s for s in unit_standards if s.strip() in taught_standards
-        ]
+        topic_matches = [t for t in unit_topics if t.lower().strip() in taught_topics]
+        standard_matches = [s for s in unit_standards if s.strip() in taught_standards]
         is_covered = bool(topic_matches or standard_matches)
 
         if is_covered:
