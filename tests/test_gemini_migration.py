@@ -18,7 +18,7 @@ Verifies:
 import json
 import os
 import tempfile
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 import pytest
 
@@ -150,7 +150,7 @@ class TestGeminiGenerate:
         fake_litellm.usage = SimpleNamespace(prompt_tokens=100, completion_tokens=50)
         with patch("src.cost_tracking.log_api_call") as mock_log:
             provider.generate(["Hello"])
-            mock_log.assert_called_once_with("gemini", "gemini/gemini-2.5-flash", 100, 50)
+            mock_log.assert_called_once_with("gemini", "gemini/gemini-2.5-flash", 100, 50, cost=ANY)
 
 
 class TestVertexRoute:

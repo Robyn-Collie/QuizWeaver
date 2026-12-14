@@ -307,6 +307,25 @@ class TestClassifyProviderError:
         assert err.error_code == "timeout"
         assert "internet connection" in err.user_message
 
+    def test_local_timeout_names_the_local_server(self):
+        import litellm
+
+        for exc in (litellm.Timeout("slow", "m", "ollama_chat"), Exception("Request timed out")):
+            err = _classify_provider_error(exc, "Ornith (Ollama)", local=True)
+            assert err.error_code == "timeout"
+            assert "local model server for Ornith (Ollama) did not respond" in err.user_message
+            assert "internet" not in err.user_message
+
+    def test_local_connection_error_names_the_local_server(self):
+        err = _classify_provider_error(Exception("Connection refused"), "Ornith (Ollama)", local=True)
+        assert err.error_code == "connection"
+        assert "Could not reach the local model server for Ornith (Ollama)" in err.user_message
+        assert "internet" not in err.user_message
+
+    def test_local_flag_keeps_other_messages(self):
+        err = _classify_provider_error(Exception("HTTP 404 Not Found"), "Ornith (Ollama)", local=True)
+        assert err.error_code == "not_found"
+
     def test_deadline_exceeded(self):
         err = _classify_provider_error(Exception("Deadline exceeded"), "Gemini")
         assert err.error_code == "timeout"

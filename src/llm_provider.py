@@ -87,8 +87,24 @@ class ProviderError(Exception):
         super().__init__(user_message)
 
 
-def _error_for_code(code: str, provider_name: str, raw: str = "") -> ProviderError:
-    """Plain-language error, with what to do next, for one error class."""
+def _error_for_code(code: str, provider_name: str, raw: str = "", local: bool = False) -> ProviderError:
+    """Plain-language error, with what to do next, for one error class.
+
+    ``local`` marks a model server on this computer or the school's own network
+    (Ollama, a self-hosted OpenAI-compatible server): a timeout or a refused
+    connection there is about that server, not the internet connection.
+    """
+    if local and code in ("timeout", "connection"):
+        message = (
+            f"The local model server for {provider_name} did not respond in time. "
+            "Check that it is running and has the model available (for Ollama: `ollama ps`), then try again. "
+            "A model's first load can take a minute; for large quizzes, consider reducing the question count."
+            if code == "timeout"
+            else f"Could not reach the local model server for {provider_name}. "
+            "Make sure it is running (for Ollama: start the Ollama app or `ollama serve`) and that the "
+            "route's api_base points to it."
+        )
+        return ProviderError(message, provider_name=provider_name, error_code=code)
     messages = {
         "auth": (
             f"Authentication failed for {provider_name}. Your API key may be incorrect or expired. "
@@ -134,14 +150,20 @@ def _error_for_code(code: str, provider_name: str, raw: str = "") -> ProviderErr
     )
 
 
-def _classify_provider_error(e: Exception, provider_name: str) -> ProviderError:
+def _classify_provider_error(e: Exception, provider_name: str, local: bool = False) -> ProviderError:
     """Convert a raw provider exception into a ProviderError with actionable guidance.
 
     LiteLLM exception types are checked first; anything else falls back to
-    matching the error text.
+    matching the error text. ``local`` words timeouts and connection errors
+    for a local model server (see ``_error_for_code``).
     """
     if isinstance(e, ProviderError):
         return e
+    return _error_for_code(_error_code(e), provider_name, str(e), local=local)
+
+
+def _error_code(e: Exception) -> str:
+    """The error class of a raw provider exception (``unknown`` if none matches)."""
     try:
         import litellm
 
@@ -156,27 +178,27 @@ def _classify_provider_error(e: Exception, provider_name: str) -> ProviderError:
         ]
         for exc_type, code in typed:
             if isinstance(e, exc_type):
-                return _error_for_code(code, provider_name, str(e))
+                return code
     except ImportError:
         pass
 
     msg = str(e)
     lower = msg.lower()
     if "401" in msg or "unauthorized" in lower or ("invalid" in lower and "key" in lower):
-        return _error_for_code("auth", provider_name)
+        return "auth"
     if "403" in msg or "forbidden" in lower or "permission" in lower:
-        return _error_for_code("permission", provider_name)
+        return "permission"
     if "404" in msg or "not found" in lower:
-        return _error_for_code("not_found", provider_name)
+        return "not_found"
     if "429" in msg or "rate" in lower or "quota" in lower or ("resource" in lower and "exhaust" in lower):
-        return _error_for_code("rate_limit", provider_name)
+        return "rate_limit"
     if "timeout" in lower or "timed out" in lower or "deadline" in lower:
-        return _error_for_code("timeout", provider_name)
+        return "timeout"
     if "connection" in lower or "refused" in lower or "unreachable" in lower or "dns" in lower:
-        return _error_for_code("connection", provider_name)
+        return "connection"
     if "billing" in lower or "payment" in lower:
-        return _error_for_code("billing", provider_name)
-    return _error_for_code("unknown", provider_name, msg)
+        return "billing"
+    return "unknown"
 
 
 class RoutePolicyError(ProviderError):
@@ -434,7 +456,7 @@ class LiteLLMProvider(LLMProvider):
         except Exception as e:
             duration_ms = int((time.time() - start) * 1000)
             _log_api_call(self.route.name, self.route.model, prompt_text, "", 0, 0, duration_ms, error=str(e))
-            raise _classify_provider_error(e, self.route.label or self.route.name) from e
+            raise _classify_provider_error(e, self.route.label or self.route.name, local=not self.route.is_cloud) from e
 
         duration_ms = int((time.time() - start) * 1000)
         choices = getattr(response, "choices", None) or []
@@ -456,7 +478,9 @@ class LiteLLMProvider(LLMProvider):
             logging.getLogger(__name__).warning("Could not record model usage for budgets", exc_info=True)
         if usage:
             try:
-                log_api_call(self.route.name, self.route.model, input_tokens, output_tokens)
+                # Pass the gateway's cost so the cost log agrees with the ledger
+                # (a free local route is $0, not priced from the table).
+                log_api_call(self.route.name, self.route.model, input_tokens, output_tokens, cost=cost)
             except Exception:
                 logging.getLogger(__name__).debug("cost log write failed", exc_info=True)
         _log_api_call(self.route.name, self.route.model, prompt_text, text, input_tokens, output_tokens, duration_ms)

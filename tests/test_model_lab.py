@@ -12,6 +12,7 @@ import pytest
 from src.context_pack import ContextPack, ContextPiece, save_pack
 from src.database import Class, GatewayUsage
 from src.evaluation.checks import score_quiz
+from src.model_gateway import local_model_problem as real_local_model_problem
 from src.model_lab import (
     STATUS_BUDGET,
     STATUS_ERROR,
@@ -154,6 +155,87 @@ class TestRoutes:
 
     def test_plan_without_pack(self):
         assert all(r["estimate"] is None for r in plan(_config(), None, _settings())["routes"])
+
+
+class TestLocalAvailability:
+    """Local Ollama routes are checked against /api/tags (mocked here; nothing is sent)."""
+
+    @pytest.fixture
+    def ollama(self, monkeypatch):
+        """Restore the real check and answer /api/tags from ``state``."""
+        import urllib.error
+
+        state = {"models": ["qwen-test:latest"], "down": False, "calls": []}
+
+        class _Resp:
+            def __init__(self, body):
+                self.body = body
+
+            def read(self):
+                return self.body
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        def fake_urlopen(url, timeout=None):
+            state["calls"].append((url, timeout))
+            if state["down"]:
+                raise urllib.error.URLError("connection refused")
+            return _Resp(json.dumps({"models": [{"name": n, "model": n} for n in state["models"]]}).encode())
+
+        monkeypatch.setattr("src.model_gateway.local_model_problem", real_local_model_problem)
+        monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+        return state
+
+    def test_pulled_model_is_available(self, ollama):
+        rows = {r["name"]: r for r in lab_routes(_config())}
+        # "ollama_chat/qwen-test" has no tag, so it means qwen-test:latest, as in Ollama.
+        assert rows[LOCAL]["local_problem"] is None
+        assert ollama["calls"][0][0] == "http://localhost:11434/api/tags"
+        assert ollama["calls"][0][1] <= 2
+
+    def test_model_not_pulled_is_flagged(self, ollama):
+        ollama["models"] = ["ornith-1.5-64k:latest"]
+        rows = {r["name"]: r for r in lab_routes(_config())}
+        assert rows[LOCAL]["local_problem"].startswith("Not installed")
+        assert "ollama pull qwen-test" in rows[LOCAL]["local_problem"]
+        # The tracked local-ollama route (llama3.1:8b) is not pulled either.
+        assert rows["local-ollama"]["local_problem"].startswith("Not installed")
+        assert rows["mock"]["local_problem"] is None
+        assert rows[CLOUD]["local_problem"] is None
+
+    def test_server_down_is_flagged(self, ollama):
+        ollama["down"] = True
+        rows = {r["name"]: r for r in lab_routes(_config())}
+        assert rows[LOCAL]["local_problem"].startswith("Not running")
+        assert "http://localhost:11434" in rows[LOCAL]["local_problem"]
+
+    def test_each_server_asked_once_per_request(self, ollama):
+        cache = {}
+        plan(_config(), _pack(), _settings(), probe_cache=cache)
+        check_request(_config(), ["mock", LOCAL], _settings(), cache)
+        lab_routes(_config(), cache)
+        # LOCAL and the tracked local-ollama route share one server: one call in all.
+        assert len(ollama["calls"]) == 1
+
+    def test_refused_local_route_is_not_probed(self, ollama):
+        cfg = _config()
+        cfg["llm"]["routes"] = {CLOUD: cfg["llm"]["routes"][CLOUD]}
+        cfg["gateway"] = {"task_policies": {"quiz_generation": "local"}}
+        lab_routes(cfg)
+        assert len(ollama["calls"]) == 1  # only the tracked local-ollama route, which is allowed
+
+    def test_not_installed_route_is_not_run(self, ollama, fake_litellm):
+        ollama["models"] = []
+        result = run_comparison(_config(), _pack(), ["mock", LOCAL], _settings())
+        local = result["routes"][1]
+        assert local["status"] == STATUS_UNAVAILABLE
+        assert local["message"].startswith("Not installed")
+        assert fake_litellm.calls == []
+        assert len(ollama["calls"]) == 1
 
 
 class TestRequestValidation:

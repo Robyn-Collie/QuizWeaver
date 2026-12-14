@@ -74,7 +74,7 @@
         <tbody>
             {% for r in plan.routes %}
             <tr class="{% if not r.allowed %}route-refused{% endif %}">
-                <td><input type="checkbox" name="routes" value="{{ r.name }}" aria-label="Compare {{ r.label }}" data-paid="{{ '0' if r.free else '1' }}" {% if r.name in selected and r.allowed and not r.needs_key %}checked{% endif %} {% if not r.allowed or r.needs_key %}disabled{% endif %}></td>
+                <td><input type="checkbox" name="routes" value="{{ r.name }}" aria-label="Compare {{ r.label }}" data-paid="{{ '0' if r.free else '1' }}" {% if r.name in selected and r.allowed and not r.needs_key and not r.local_problem %}checked{% endif %} {% if not r.allowed or r.needs_key or r.local_problem %}disabled{% endif %}></td>
                 <td>{{ r.label }}</td>
                 <td><code>{{ r.model }}</code></td>
                 <td><span class="policy-tag policy-{{ r.policy }}">{{ r.policy }}</span><br><small>{{ r.policy_description }}</small></td>
@@ -82,6 +82,7 @@
                 <td>
                     {% if not r.allowed %}<strong>Refused by data policy.</strong> <small>{{ r.refusal }}</small>
                     {% elif r.needs_key %}Not set up: needs an API key in <code>{{ r.key_env }}</code> (.env).
+                    {% elif r.local_problem %}{{ r.local_problem }}
                     {% else %}Available{% endif %}
                 </td>
             </tr>

@@ -213,6 +213,46 @@ class TestRequestDetails:
         with pytest.raises(ProviderError) as exc:
             get_provider(cfg(), web_mode=True).generate(["Hi"])
         assert exc.value.error_code == "timeout"
+        assert "internet connection" in exc.value.user_message
+
+    def test_local_route_timeout_does_not_blame_the_internet(self, fake_litellm):
+        import litellm
+
+        fake_litellm.error = litellm.Timeout("slow", "m", "ollama_chat")
+        config = {
+            "llm": {
+                "route": "local-ornith",
+                "mode": "production",
+                "routes": {
+                    "local-ornith": {
+                        "label": "Ornith (Ollama)",
+                        "model": "ollama_chat/ornith-test",
+                        "policy": "local",
+                        "api_base": "http://localhost:11434",
+                    }
+                },
+            }
+        }
+        with pytest.raises(ProviderError) as exc:
+            get_provider(config, web_mode=True).generate(["Hi"])
+        assert exc.value.error_code == "timeout"
+        assert "local model server for Ornith (Ollama)" in exc.value.user_message
+        assert "internet" not in exc.value.user_message
+
+    def test_litellm_retry_path_is_installed(self):
+        # With num_retries > 0 (the default), LiteLLM retries a failed call
+        # through completion_with_retries, which needs the optional tenacity
+        # package. Without it, every failure surfaced as "tenacity import
+        # failed" instead of the real error, and nothing was retried.
+        import litellm
+
+        reply = litellm.completion_with_retries(
+            model="gpt-4o-mini",
+            messages=[{"role": "user", "content": "Hi"}],
+            mock_response="ok",  # LiteLLM's offline stub: nothing is sent
+            num_retries=2,
+        )
+        assert reply.choices[0].message.content == "ok"
 
     def test_mock_never_calls_litellm(self, fake_litellm):
         provider = get_provider({"llm": {"provider": "mock"}})
@@ -248,6 +288,24 @@ class TestRequestDetails:
         row = session.query(GatewayUsage).one()
         assert row.cost_usd == 0.0
         assert row.policy == "local"
+
+    def test_cost_log_gets_the_gateway_cost(self, db_session, fake_litellm):
+        # The cost log (cost-summary, daily rate limit) must agree with the
+        # ledger: a free local call is $0 there too, not priced from the table.
+        session, path = db_session
+        fake_litellm.usage = SimpleNamespace(prompt_tokens=1000, completion_tokens=1000)
+        config = {"llm": {"provider": "ollama", "mode": "production"}, "paths": {"database_file": path}}
+        with patch("src.cost_tracking.log_api_call") as log_call:
+            get_provider(config, web_mode=True).generate(["Hi"])
+        assert log_call.call_args.kwargs["cost"] == 0.0
+
+        session.query(GatewayUsage).delete()
+        session.commit()
+        with patch("src.cost_tracking.log_api_call") as log_call:
+            get_provider(cfg(path), web_mode=True).generate(["Hi"])
+        row = session.query(GatewayUsage).one()
+        assert row.cost_usd > 0
+        assert log_call.call_args.kwargs["cost"] == pytest.approx(row.cost_usd)
 
     def test_litellm_stays_offline_at_import(self):
         assert os.environ.get("LITELLM_LOCAL_MODEL_COST_MAP") == "True"

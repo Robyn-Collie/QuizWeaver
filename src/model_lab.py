@@ -141,23 +141,36 @@ class LabSettings:
 # --- Routes and estimates ----------------------------------------------------------
 
 
-def lab_routes(config: dict | None) -> list[dict[str, Any]]:
+def lab_routes(config: dict | None, probe_cache: dict | None = None) -> list[dict[str, Any]]:
     """Every route the lab can offer: Mock first, then model_routes.yaml and ``llm.routes``.
 
     Each row says whether the task's policy floor allows it (and, if not, the
-    gateway's own refusal message) and whether its API key is present. Refused
-    routes are listed, not hidden, so teachers can see what the policy blocks.
+    gateway's own refusal message), whether its API key is present and, for a
+    local Ollama route, whether the server answers and the model is pulled
+    (``local_problem``). Refused routes are listed, not hidden, so teachers
+    can see what the policy blocks. ``probe_cache`` lets callers that list
+    routes more than once in a request ask each Ollama server only once.
     """
     from src.llm_provider import RoutePolicyError
-    from src.model_gateway import POLICY_DESCRIPTIONS, available_routes, legacy_route, policy_allows, required_policy
+    from src.model_gateway import (
+        POLICY_DESCRIPTIONS,
+        available_routes,
+        legacy_route,
+        local_model_problem,
+        policy_allows,
+        required_policy,
+    )
 
     required = required_policy(LAB_TASK, config)
     mock = legacy_route({"llm": {"provider": "mock"}}, {})
     routes = [mock, *(r for r in available_routes(config).values() if r.name != mock.name)]
     rows = []
+    cache = {} if probe_cache is None else probe_cache
     for route in routes:
         allowed = policy_allows(route.policy, required)
         needs_key = bool(route.api_key_env) and not route.resolved_api_key()
+        # A refused route is never sent anything, so its server is not asked either.
+        local_problem = local_model_problem(route, cache) if allowed else None
         rows.append(
             {
                 "name": route.name,
@@ -171,6 +184,7 @@ def lab_routes(config: dict | None) -> list[dict[str, Any]]:
                 "refusal": None if allowed else RoutePolicyError(route, LAB_TASK, required).user_message,
                 "needs_key": needs_key,
                 "key_env": route.api_key_env if needs_key else None,
+                "local_problem": local_problem,
             }
         )
     return rows
@@ -200,13 +214,17 @@ def estimate(config: dict | None, pack: ContextPack, settings: LabSettings, rout
 
 
 def plan(
-    config: dict | None, pack: ContextPack | None, settings: LabSettings, teacher_id: int | None = None
+    config: dict | None,
+    pack: ContextPack | None,
+    settings: LabSettings,
+    teacher_id: int | None = None,
+    probe_cache: dict | None = None,
 ) -> dict[str, Any]:
     """Everything the teacher sees before running: routes, policy tags, estimates and budget."""
     from src.model_gateway import POLICY_DESCRIPTIONS, month_spend, monthly_cap, required_policy
 
     required = required_policy(LAB_TASK, config)
-    rows = lab_routes(config)
+    rows = lab_routes(config, probe_cache)
     for row in rows:
         row["estimate"] = estimate(config, pack, settings, row) if pack is not None else None
     cap = monthly_cap(config, teacher_id)
@@ -296,10 +314,12 @@ def generation_context(pack: ContextPack, settings: LabSettings, grade_level: st
 # --- Running -----------------------------------------------------------------------
 
 
-def check_request(config: dict | None, route_names: list[str], settings: LabSettings) -> list[str]:
+def check_request(
+    config: dict | None, route_names: list[str], settings: LabSettings, probe_cache: dict | None = None
+) -> list[str]:
     """Teacher-facing problems with a request; empty if it can run."""
     problems = settings.problems()
-    known = {r["name"] for r in lab_routes(config)}
+    known = {r["name"] for r in lab_routes(config, probe_cache)}
     if len(set(route_names)) != len(route_names):
         problems.append("Pick each route only once.")
     if not MIN_ROUTES <= len(route_names) <= MAX_ROUTES:
@@ -319,6 +339,7 @@ def run_comparison(
     grade_level: str = "",
     teacher_id: int | None = None,
     progress=None,
+    probe_cache: dict | None = None,
 ) -> dict[str, Any]:
     """Generate the same quiz on each route, score it, and explain the differences.
 
@@ -333,13 +354,14 @@ def run_comparison(
     Raises:
         ModelLabError: the request itself is invalid (routes, settings).
     """
-    problems = check_request(config, route_names, settings)
+    probe_cache = {} if probe_cache is None else probe_cache
+    problems = check_request(config, route_names, settings, probe_cache)
     if problems:
         raise ModelLabError(problems)
     from src.model_gateway import required_policy
 
     say = progress or (lambda _line: None)
-    rows = {r["name"]: r for r in lab_routes(config)}
+    rows = {r["name"]: r for r in lab_routes(config, probe_cache)}
     exp = expectations(pack, settings, grade_level)
     _, unchecked = standard_keywords(pack)
     results = []
@@ -398,6 +420,9 @@ def _run_route(config, pack, settings, row, exp, grade_level, teacher_id) -> dic
     result = _blank_result(row)
     if not row["allowed"]:
         result.update(status=STATUS_REFUSED, message=row["refusal"])
+        return result
+    if row.get("local_problem"):
+        result.update(status=STATUS_UNAVAILABLE, message=row["local_problem"])
         return result
 
     cfg = build_config(config, row["name"])

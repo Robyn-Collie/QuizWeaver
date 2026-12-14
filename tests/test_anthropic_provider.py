@@ -17,7 +17,7 @@ import json
 import os
 import tempfile
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 import pytest
 
@@ -116,7 +116,7 @@ class TestAnthropicGenerate:
         provider = get_provider(ANTHROPIC_CONFIG, web_mode=True)
         with patch("src.cost_tracking.log_api_call") as mock_log:
             provider.generate(["Hello"])
-            mock_log.assert_called_once_with("anthropic", provider.route.model, 100, 50)
+            mock_log.assert_called_once_with("anthropic", provider.route.model, 100, 50, cost=ANY)
 
 
 class TestImageContext:
@@ -159,7 +159,7 @@ class TestVertexAnthropicRoute:
         provider = get_provider(VERTEX_ANTHROPIC_CONFIG, web_mode=True)
         with patch("src.cost_tracking.log_api_call") as mock_log:
             provider.generate(["Hello"])
-            mock_log.assert_called_once_with("vertex-anthropic", provider.route.model, 200, 100)
+            mock_log.assert_called_once_with("vertex-anthropic", provider.route.model, 200, 100, cost=ANY)
 
 
 class TestGetProviderFactory:

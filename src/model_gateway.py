@@ -481,3 +481,67 @@ def usage_after(
     finally:
         session.close()
         engine.dispose()
+
+
+# --- Local model availability ------------------------------------------------------
+
+OLLAMA_PREFIXES = {"ollama", "ollama_chat"}
+OLLAMA_DEFAULT_BASE = "http://localhost:11434"
+# Short on purpose: this runs while a page renders, and a local server that
+# takes longer than this to list its models will not serve a quiz either.
+OLLAMA_PROBE_TIMEOUT = 2.0
+
+
+def ollama_installed_models(api_base: str, timeout: float = OLLAMA_PROBE_TIMEOUT) -> set[str] | None:
+    """Names of the models pulled on an Ollama server, from its ``/api/tags``.
+
+    Returns None when the server cannot be reached or answers with something
+    other than a model list. Only lists models; nothing is loaded or sent.
+    """
+    import json
+    import urllib.request
+
+    url = api_base.rstrip("/") + "/api/tags"
+    if urlparse(url).scheme not in ("http", "https"):
+        return None
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp:  # nosec B310: scheme checked above
+            data = json.loads(resp.read().decode("utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("models"), list):
+        return None
+    names: set[str] = set()
+    for m in data["models"]:
+        if isinstance(m, dict):
+            names.update(_ollama_name(str(m[k])) for k in ("name", "model") if m.get(k))
+    return names
+
+
+def _ollama_name(name: str) -> str:
+    """Ollama's own default: a model without a tag means ``:latest``."""
+    return name if ":" in name.rsplit("/", 1)[-1] else f"{name}:latest"
+
+
+def local_model_problem(route: Route, cache: dict[str, set[str] | None] | None = None) -> str | None:
+    """Why a local Ollama route cannot run right now, or None if it can (or cannot be checked).
+
+    Checks that the Ollama server answers and that the route's model is pulled,
+    using ``/api/tags`` with a short timeout. Pass the same ``cache`` dict for
+    every route in one request so each server is asked once. Routes that are
+    not Ollama (cloud, Mock, other local servers) are not checked.
+    """
+    if route.prefix not in OLLAMA_PREFIXES:
+        return None
+    base = route.api_base or OLLAMA_DEFAULT_BASE
+    if cache is None:
+        cache = {}
+    if base not in cache:
+        cache[base] = ollama_installed_models(base)
+    installed = cache[base]
+    if installed is None:
+        return f"Not running: Ollama did not answer at {base}. Start Ollama, then reload this page."
+    model = route.model.split("/", 1)[1]
+    if _ollama_name(model) not in installed:
+        return f"Not installed: run `ollama pull {model}` on the computer running Ollama ({base})."
+    return None
