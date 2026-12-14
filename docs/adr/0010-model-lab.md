@@ -45,10 +45,13 @@ Constraints:
    writes on its own.
 3. **Refused routes are shown, not hidden.** Before running, the page lists Mock and every route
    from `model_routes.yaml` and `llm.routes` with its policy tag, the tag's meaning, the estimated
-   cost, and its status: available, not set up (API key missing, naming the `.env` variable), or
-   refused by the data policy with the gateway's own refusal message. A refused route cannot be
-   ticked on the page; if one is requested anyway (CLI, or a policy that changed), it is recorded
-   as refused and nothing is sent. Budget refusals happen in the gateway at send time and are
+   cost, and its status: available, not set up (API key missing, naming the `.env` variable),
+   not installed or not running (a local Ollama route whose model is not pulled, or whose server
+   does not answer, checked with `/api/tags`: 2-second timeout, once per server per request), or
+   refused by the data policy with the gateway's own refusal message. A refused, not-set-up or
+   not-installed route cannot be ticked on the page, and the default selection prefers free routes.
+   If a refused route is requested anyway (CLI, or a policy that changed), it is recorded as
+   refused and nothing is sent; an uninstalled local route is recorded as unavailable. Budget refusals happen in the gateway at send time and are
    recorded as "stopped by budget"; the other routes still run.
 4. **Scores from the harness, unchanged.** Each route's questions are scored by
    `evaluation.checks.score_quiz`, the function the eval runner uses. The expectations come from the

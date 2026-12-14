@@ -213,6 +213,31 @@ class TestRequestDetails:
         with pytest.raises(ProviderError) as exc:
             get_provider(cfg(), web_mode=True).generate(["Hi"])
         assert exc.value.error_code == "timeout"
+        assert "internet connection" in exc.value.user_message
+
+    def test_local_route_timeout_does_not_blame_the_internet(self, fake_litellm):
+        import litellm
+
+        fake_litellm.error = litellm.Timeout("slow", "m", "ollama_chat")
+        config = {
+            "llm": {
+                "route": "local-ornith",
+                "mode": "production",
+                "routes": {
+                    "local-ornith": {
+                        "label": "Ornith (Ollama)",
+                        "model": "ollama_chat/ornith-test",
+                        "policy": "local",
+                        "api_base": "http://localhost:11434",
+                    }
+                },
+            }
+        }
+        with pytest.raises(ProviderError) as exc:
+            get_provider(config, web_mode=True).generate(["Hi"])
+        assert exc.value.error_code == "timeout"
+        assert "local model server for Ornith (Ollama)" in exc.value.user_message
+        assert "internet" not in exc.value.user_message
 
     def test_litellm_retry_path_is_installed(self):
         # With num_retries > 0 (the default), LiteLLM retries a failed call

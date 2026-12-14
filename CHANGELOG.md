@@ -20,6 +20,16 @@ configuration format. Such changes are listed under **Changed** or **Removed** w
   read "tenacity import failed please run `pip install tenacity`" instead of, for example, a
   timeout, and nothing was retried. `tenacity` 9.2.1 is now pinned in `requirements.txt` and
   `requirements.lock`; reinstall from the lock to pick it up.
+- **Model Lab no longer offers a local model that is not installed.** For each local Ollama route,
+  the lab asks the server's `/api/tags` (2-second timeout, once per server per request) whether
+  the model is pulled. A missing model shows "Not installed" with the `ollama pull` command, and a
+  server that does not answer shows "Not running". The route can't be picked, and the CLI shows
+  `[NOT AVAILABLE]`. Before, the tracked `local-ollama` route (llama3.1:8b) showed as "Available"
+  and was preselected even when it wasn't pulled. The default selection now also prefers free
+  routes.
+- **A slow local model no longer blames the internet connection.** Timeout and connection errors
+  on a local route now say that the local model server for that route did not respond, and how
+  to check it. Cloud routes keep the old message.
 
 ## [0.13.0] - 2026-12-04
 

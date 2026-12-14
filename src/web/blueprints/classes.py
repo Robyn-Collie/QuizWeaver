@@ -395,7 +395,9 @@ def _render_lab(class_obj, pack_id=None, settings=None, selected=None, problems=
     settings = settings or LabSettings()
     lab_plan = plan(current_app.config["APP_CONFIG"], pack, settings, flask_session.get("user_id"))
     if selected is None:
-        selected = [r["name"] for r in lab_plan["routes"] if r["allowed"] and not r["needs_key"]][:2]
+        ready = [r for r in lab_plan["routes"] if r["allowed"] and not r["needs_key"] and not r["local_problem"]]
+        # Free routes first (stable sort keeps the listed order), so the default comparison costs nothing.
+        selected = [r["name"] for r in sorted(ready, key=lambda r: not r["free"])][:2]
     return render_template(
         "classes/model_lab.html",
         class_obj=class_obj,

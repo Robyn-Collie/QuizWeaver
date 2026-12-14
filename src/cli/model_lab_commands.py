@@ -87,6 +87,8 @@ def _print_plan(lab_plan, only=None):
             state = "[REFUSED] " + r["refusal"]
         elif r["needs_key"]:
             state = f"[NOT SET UP] needs {r['key_env']} in .env"
+        elif r["local_problem"]:
+            state = "[NOT AVAILABLE] " + r["local_problem"]
         else:
             state = "[OK] available"
         print(f"   {r['name']}: {r['label']} ({r['model']}) | policy {r['policy']} | {cost}")
@@ -140,11 +142,13 @@ def handle_model_lab(config, args):
                 print(f"Error: Context pack {args.pack_id} not found for this class.")
                 return
             settings = _settings(args)
-            lab_plan = plan(config, pack, settings)
+            # One look at each local model server for the whole command.
+            probe_cache: dict = {}
+            lab_plan = plan(config, pack, settings, probe_cache=probe_cache)
             if command == "plan":
                 _print_plan(lab_plan)
                 return
-            problems = check_request(config, args.routes, settings)
+            problems = check_request(config, args.routes, settings, probe_cache)
             if problems:
                 print("[FAIL] Comparison not run:")
                 for problem in problems:
@@ -168,7 +172,13 @@ def handle_model_lab(config, args):
                     return
             try:
                 result = run_comparison(
-                    config, pack, args.routes, settings, grade_level=class_obj.grade_level or "", progress=print
+                    config,
+                    pack,
+                    args.routes,
+                    settings,
+                    grade_level=class_obj.grade_level or "",
+                    progress=print,
+                    probe_cache=probe_cache,
                 )
             except ModelLabError as exc:
                 print("[FAIL] Comparison not run:")

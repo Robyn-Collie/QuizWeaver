@@ -87,6 +87,31 @@ class TestPages:
         assert "disabled" in box
         assert "Not set up" in html
 
+    def test_local_model_not_pulled_shown_disabled_and_not_preselected(
+        self, flask_client, lab_app, pack_id, monkeypatch
+    ):
+        import re
+
+        from src.model_gateway import local_model_problem
+
+        def fake_problem(route, cache=None):
+            # Ollama answers, but only local-test's model is pulled (no real HTTP call).
+            if route.prefix not in ("ollama", "ollama_chat"):
+                return None
+            return None if route.name == "local-test" else "Not installed: run `ollama pull llama3.1:8b`."
+
+        assert local_model_problem  # the real check exists; its HTTP side is tested in test_model_lab.py
+        monkeypatch.setattr("src.model_gateway.local_model_problem", fake_problem)
+        html = flask_client.get("/classes/1/model-lab").data.decode()
+        missing = re.search(r'<input type="checkbox" name="routes" value="local-ollama"[^>]*>', html).group(0)
+        assert "disabled" in missing and "checked" not in missing
+        assert "Not installed: run" in html
+        pulled = re.search(r'<input type="checkbox" name="routes" value="local-test"[^>]*>', html).group(0)
+        # Free routes are preselected first, so the default comparison is Mock + local-test.
+        assert "disabled" not in pulled and "checked" in pulled
+        cloud = re.search(r'<input type="checkbox" name="routes" value="cloud-test"[^>]*>', html).group(0)
+        assert "checked" not in cloud
+
     def test_estimates_follow_question_count(self, flask_client, lab_app, pack_id):
         html = flask_client.get(f"/classes/1/model-lab?pack_id={pack_id}&num_questions=12&critic=1").data.decode()
         assert "12 questions per model, Critic on" in html

@@ -20,6 +20,8 @@ Config:
 
 LLM:
     mock_provider        -- a MockLLMProvider() instance
+    fake_litellm         -- replaces litellm.completion with a recorder
+    no_ollama_probe      -- (autouse) local routes are never checked against a real Ollama
 
 Data builders:
     sample_class         -- factory that inserts a Class into a session
@@ -171,6 +173,17 @@ class FakeLiteLLM:
     @property
     def last(self):
         return self.calls[-1]
+
+
+@pytest.fixture(autouse=True)
+def no_ollama_probe(monkeypatch):
+    """Keep tests offline: treat every local Ollama route as available.
+
+    The Model Lab asks Ollama's ``/api/tags`` whether a local route's model is
+    pulled. Tests that cover that check restore the real
+    ``local_model_problem`` and mock the HTTP call.
+    """
+    monkeypatch.setattr("src.model_gateway.local_model_problem", lambda route, cache=None: None)
 
 
 @pytest.fixture
