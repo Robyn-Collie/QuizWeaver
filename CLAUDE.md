@@ -38,7 +38,7 @@ These guide every design and implementation decision:
 - **SQLite** by default (PostgreSQL via `DATABASE_URL`), SQLAlchemy ORM, idempotent SQL migrations
 - **Model access**: one `LiteLLMProvider` behind the policy-routed gateway (Gemini, Claude, OpenAI, Vertex AI, Ollama, any OpenAI-compatible server), plus `MockLLMProvider`
 - **Dependencies**: pinned in `requirements.txt`, installed from the hash-locked `requirements.lock`
-- **Testing**: pytest (3,100+ tests)
+- **Testing**: pytest (several thousand tests; `pytest --collect-only -q` shows the count)
 - **Exports**: PDF (reportlab), DOCX, CSV, QTI (Canvas), GIFT, Quizizz, TSV
 
 ## Critical Development Rules
@@ -96,7 +96,8 @@ ruff check . && ruff format --check . && mypy
 QuizWeaver/
 ├── main.py                  # CLI entry point (thin wiring; commands live in src/cli/)
 ├── model_routes.yaml        # Named model routes and their data-policy tags (no keys)
-├── config.yaml.example      # Copy to config.yaml (gitignored)
+├── config.yaml              # Tracked minimal Mock config; the app rewrites it locally
+├── config.yaml.example      # Full annotated defaults
 ├── requirements.txt / requirements.lock
 ├── src/
 │   ├── llm_provider.py      # LLMProvider (guarded generate), Mock, LiteLLMProvider, get_provider()
@@ -169,7 +170,6 @@ If the change is meant to move the scores, refresh the baseline in the same PR (
 
 - **Windows**: use `[PASS]`, `[FAIL]`, `[OK]` instead of emoji in CLI output. SQLite files lock aggressively, so call `engine.dispose()` before cleanup. Git Bash heredocs can mangle backslash escapes in inline Python; prefer writing files directly.
 - **Migrations**: the runner skips "duplicate column" errors; `CREATE TABLE IF NOT EXISTS` keeps SQL idempotent.
-- **Test artifact**: `tests/test_postgresql_compat.py` leaves `should_not_use.db` in the repo root; delete it, don't commit it.
 
 ## Naming Conventions
 
@@ -190,7 +190,7 @@ If the change is meant to move the scores, refresh the baseline in the same PR (
 - `src/web/routes.py` is a shim; never add routes there.
 
 ### Config and secrets
-- `config.yaml` is gitignored and uses relative paths only. Track safe defaults in `config.yaml.example`.
+- `config.yaml` is tracked as a minimal Mock config (database path, `llm.provider: mock`), so a fresh clone runs. The settings page and `set-class` rewrite it locally; never commit those changes. It uses relative paths only. Document new safe defaults in `config.yaml.example`.
 - Secrets go in `.env` only (`save_api_key_to_env()`), never in `config.yaml`, `model_routes.yaml` or source.
 
 ### Testing
@@ -223,7 +223,7 @@ If the change is meant to move the scores, refresh the baseline in the same PR (
 6. generic error messages to users, details in logs  7. a security test in `tests/test_security.py`
 
 ### Git hygiene
-- Never commit binaries, temp files, build artifacts, `config.yaml`, `.env` or `.venv/`.
+- Never commit binaries, temp files, build artifacts, local changes to `config.yaml`, `.env` or `.venv/`.
 - Keep `.gitignore` current.
 
 ## Git Workflow
@@ -231,7 +231,7 @@ If the change is meant to move the scores, refresh the baseline in the same PR (
 - **One feature per branch**, opened as a pull request against `main`. Small fixes may go straight to a branch and PR too; don't commit directly to `main`.
 - **Commit messages**: imperative mood, with a body explaining why.
 - **Co-authoring trailer** for commits made with Claude Code: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
-- **Remote**: public repo `Robyn-Collie/QuizWeaver` on GitHub. CI (`.github/workflows/ci.yml`) runs ruff (lint + format check), mypy (strict, scoped in `pyproject.toml`) and the test suite on 3.10 and 3.12; `security.yml` runs bandit and pip-audit.
+- **Remote**: public repo `Robyn-Collie/QuizWeaver` on GitHub. CI (`.github/workflows/ci.yml`) runs ruff (lint + format check), mypy (strict, scoped in `pyproject.toml`) and the test suite on 3.10 and 3.12; `security.yml` runs bandit and pip-audit weekly (and on manual dispatch), report-only: both steps end in `|| true`, so findings never fail a build. Check its logs.
 - **Public repo**: never put personal details, employers or real student data in code, docs, commits or PRs.
 
 ## Documentation
