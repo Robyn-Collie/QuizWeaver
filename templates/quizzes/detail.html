@@ -845,12 +845,27 @@
         .then(function(r) { return r.json(); })
         .then(function(data) {
             if (data.ok) {
-                genBtn.style.display = 'none';
-                var badge = document.getElementById('audioStatusBadge');
-                if (badge) badge.style.display = '';
-                var dlBtn = document.getElementById('downloadAudioBtn');
-                if (dlBtn) dlBtn.style.display = '';
-                // Reload to show per-question audio links
+                var notes = [];
+                if (data.skipped && data.skipped.length) {
+                    // ADR 0012: the privacy guard held these back. Nothing from them was sent.
+                    var lines = data.skipped.map(function(s) {
+                        return 'Question ' + (s.number || s.question_id) + ': ' + s.reasons.join('; ');
+                    });
+                    notes.push('These were not sent to the speech service, because the privacy guard found ' +
+                               'something private in them. Edit them, or use the Read Aloud button instead:\n' +
+                               lines.join('\n'));
+                }
+                if (data.failed) {
+                    notes.push(data.failed + ' question(s) could not be voiced. Try again later.');
+                }
+                if (data.truncated) {
+                    notes.push('Only the first ' + (data.total - data.truncated) + ' questions are voiced.');
+                }
+                if (notes.length) {
+                    alert('Audio was made for ' + data.generated + ' of ' + data.total + ' questions.\n\n' +
+                          notes.join('\n\n'));
+                }
+                // Reload to show per-question audio links and the right buttons
                 window.location.reload();
             } else {
                 genBtn.textContent = 'Generate Audio';

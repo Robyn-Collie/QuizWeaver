@@ -33,8 +33,12 @@ Anything that breaks QuizWeaver's promises to teachers and students is in scope,
 
 These are already known and tracked, so they don't need a report:
 
-- Text-to-speech audio (gTTS) sends quiz question text to Google's speech service without passing
-  the privacy guard (see ADR 0001).
+- Server-side quiz audio (gTTS) sends question text to Google's speech service. Since ADR 0012
+  it is off unless `tts.cloud_enabled: true` is set, every question passes the privacy guard first
+  (failing closed if the roster cannot be read), and a question the guard would change is skipped,
+  not sent. A way to get a roster name or never-send term to the speech service is worth reporting.
+- The browser's Read Aloud button uses the Web Speech API. QuizWeaver sends nothing for it, but a
+  browser may use a cloud voice that sends the spoken text to the browser vendor.
 - The privacy guard is deterministic. It catches roster names, the never-send list and common
   patterns, not every possible identifier, such as a nickname that is not on the roster. The
   trade-offs are in `docs/adr/0001-privacy-guard.md`.

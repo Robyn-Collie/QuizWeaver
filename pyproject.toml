@@ -46,6 +46,7 @@ files = [
   "src/privacy_guard.py",
   "src/privacy_terms.py",
   "src/mcp_server.py",
+  "src/tts_generator.py",
 ]
 strict = true
 warn_unreachable = true
@@ -58,7 +59,6 @@ untyped_calls_exclude = [
   "src.export_utils",
   "src.llm_provider",
   "src.migrations",
-  "src.tts_generator",
 ]
 
 # src/database.py uses pre-2.0 `Column(...)` declarations, so mypy types model

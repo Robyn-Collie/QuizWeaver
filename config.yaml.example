@@ -28,6 +28,15 @@ llm:
 generation:
   default_grade_level: 7th Grade
 
+# --- Server-side quiz audio (see docs/adr/0012-tts-privacy.md) ---
+# "Generate Audio" uses gTTS, which sends question text to Google's speech
+# service. It is off unless you turn it on. When on, every question passes the
+# privacy guard first; a question with a roster name, email, ID-like number or
+# never-send term is skipped, not sent. The browser's Read Aloud button does not
+# use this setting.
+tts:
+  cloud_enabled: false
+
 # --- Optional OAuth sign-in (see docs/adr/0008-optional-oauth.md) ---
 # Off by default: username and password sign-in always works. Client ids and
 # secrets go in .env only:

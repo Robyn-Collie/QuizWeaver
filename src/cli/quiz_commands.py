@@ -281,10 +281,12 @@ def handle_quiz_levels(config, args):
 
 def handle_generate_audio(config, args):
     """Generate TTS audio files for all questions in a quiz."""
-    from src.tts_generator import generate_quiz_audio, get_quiz_audio_dir, is_tts_available
+    from src.llm_provider import ProviderError
+    from src.tts_generator import generate_quiz_audio, get_quiz_audio_dir, tts_unavailable_reason
 
-    if not is_tts_available():
-        print("Error: gTTS is not installed. Run: pip install gtts")
+    reason = tts_unavailable_reason(config)
+    if reason:
+        print(f"Error: {reason}")
         return
 
     engine, session = get_db_session(config)
@@ -318,7 +320,25 @@ def handle_generate_audio(config, args):
         audio_dir = get_quiz_audio_dir(args.quiz_id)
         lang = getattr(args, "lang", "en") or "en"
 
-        results = generate_quiz_audio(question_dicts, audio_dir, lang=lang)
-        print(f"[OK] Generated audio for {len(results)} questions in {audio_dir}/")
+        try:
+            result = generate_quiz_audio(question_dicts, audio_dir, lang=lang, config=config)
+        except ProviderError as e:
+            # The roster could not be read: nothing was sent.
+            print(f"[FAIL] {e.user_message}")
+            return
+        status = "[OK]" if result.generated else "[FAIL]"
+        print(
+            f"{status} Generated audio for {len(result.generated)} of {len(question_dicts)} questions in {audio_dir}/"
+        )
+        if result.truncated:
+            print(f"Only the first {len(question_dicts) - result.truncated} questions are voiced.")
+        if result.skipped:
+            numbers = {q["id"]: i for i, q in enumerate(question_dicts, start=1)}
+            print("The privacy guard held back these questions. Nothing from them was sent:")
+            for s in result.skipped:
+                print(f"   Question {numbers.get(s.question_id, s.question_id)}: {'; '.join(s.reasons)}")
+            print("Edit them, or use the browser's Read Aloud button for them.")
+        if result.failed:
+            print(f"[FAIL] {len(result.failed)} question(s) could not be voiced; see the log.")
     finally:
         session.close()

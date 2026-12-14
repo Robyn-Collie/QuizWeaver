@@ -42,10 +42,11 @@ throughout, so a strict check on those modules now costs little.
      `Column(...)` declarations, so mypy types `quiz.title` as `Column[str]` instead of `str` and
      rejects every assignment to a dataclass. Moving to `Mapped[...]` touches every model and
      belongs in its own change.
-   - `untyped_calls_exclude` allows strict code to call four unannotated helpers:
-     `src.export_utils` (`parse_json_field`), `src.llm_provider` (`selected_route`),
-     `src.migrations` (`run_migrations`) and `src.tts_generator` (`get_quiz_audio_dir`,
-     `has_audio`). Each returns `Any` until its module is annotated.
+   - `untyped_calls_exclude` allows strict code to call three unannotated helpers:
+     `src.export_utils` (`parse_json_field`), `src.llm_provider` (`selected_route`) and
+     `src.migrations` (`run_migrations`). Each returns `Any` until its module is annotated.
+     (`src.tts_generator` was a fourth; it is now annotated and checked with `--strict`, see
+     ADR 0012.)
 4. **`@service` keeps signatures.** The decorator is typed with `ParamSpec` and
    `Concatenate[RequestContext, ...]` and returns a `Service` protocol that carries
    `service_info`. Before this, the untyped decorator made every service function untyped, which

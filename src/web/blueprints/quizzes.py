@@ -24,7 +24,7 @@ from flask import (
 from src.context_pack import list_packs
 from src.cost_tracking import check_budget, estimate_pipeline_cost, get_cost_summary, get_monthly_total
 from src.database import Class, Question, Quiz, Rubric
-from src.llm_provider import get_provider_info
+from src.llm_provider import ProviderError, get_provider_info
 from src.services import ServiceError, access
 from src.services import classes as class_services
 from src.services import quizzes as quiz_services
@@ -33,7 +33,8 @@ from src.tts_generator import (
     generate_quiz_audio,
     get_quiz_audio_dir,
     has_audio,
-    is_tts_available,
+    is_tts_enabled,
+    tts_unavailable_reason,
 )
 from src.variant_generator import READING_LEVELS
 from src.web.blueprints.helpers import ALLOWED_IMAGE_EXTENSIONS, _get_session, login_required, service_context
@@ -126,7 +127,7 @@ def quiz_detail(quiz_id):
     rubrics = session.query(Rubric).filter_by(quiz_id=quiz_id).order_by(Rubric.created_at.desc()).all()
 
     # Server-side TTS status
-    tts_available = is_tts_available()
+    tts_available = is_tts_enabled(current_app.config.get("APP_CONFIG"))
     quiz_has_audio = has_audio(quiz_id)
 
     return render_template(
@@ -827,8 +828,9 @@ def api_question_image_from_url(question_id):
 @login_required
 def api_tts_status(quiz_id):
     """Check TTS availability and whether audio has been generated for a quiz."""
-    if not is_tts_available():
-        return jsonify({"available": False, "has_audio": False, "message": "Install gTTS to enable audio export."})
+    reason = tts_unavailable_reason(current_app.config.get("APP_CONFIG"))
+    if reason:
+        return jsonify({"available": False, "has_audio": False, "message": reason})
 
     return jsonify({"available": True, "has_audio": has_audio(quiz_id)})
 
@@ -836,9 +838,11 @@ def api_tts_status(quiz_id):
 @quizzes_bp.route("/quizzes/<int:quiz_id>/generate-audio", methods=["POST"])
 @login_required
 def quiz_generate_audio(quiz_id):
-    """Generate MP3 audio for all questions in a quiz."""
-    if not is_tts_available():
-        return jsonify({"ok": False, "error": "gTTS is not installed. Run: pip install gtts"}), 400
+    """Generate MP3 audio for the questions the privacy guard clears (ADR 0012)."""
+    config = current_app.config.get("APP_CONFIG")
+    reason = tts_unavailable_reason(config)
+    if reason:
+        return jsonify({"ok": False, "error": reason}), 400
 
     session = _get_session()
     quiz, error = _require_quiz_json(quiz_id)
@@ -864,11 +868,26 @@ def quiz_generate_audio(quiz_id):
     audio_dir = get_quiz_audio_dir(quiz_id)
 
     try:
-        results = generate_quiz_audio(question_dicts, audio_dir, lang=lang)
-    except Exception as e:
-        return jsonify({"ok": False, "error": str(e)}), 500
+        result = generate_quiz_audio(question_dicts, audio_dir, lang=lang, config=config)
+    except ProviderError as e:
+        # The roster could not be read: nothing was sent.
+        return jsonify({"ok": False, "error": e.user_message}), 503
+    except Exception:
+        logger.exception("Audio generation failed for quiz %s", quiz_id)
+        return jsonify({"ok": False, "error": "Audio generation failed. Check the server log."}), 500
 
-    return jsonify({"ok": True, "generated": len(results), "total": len(question_dicts)})
+    numbers = {q["id"]: i for i, q in enumerate(question_dicts, start=1)}
+    skipped = [{**s.to_public_dict(), "number": numbers.get(s.question_id)} for s in result.skipped]
+    return jsonify(
+        {
+            "ok": True,
+            "generated": len(result.generated),
+            "total": len(question_dicts),
+            "skipped": skipped,
+            "failed": len(result.failed),
+            "truncated": result.truncated,
+        }
+    )
 
 
 @quizzes_bp.route("/quizzes/<int:quiz_id>/audio/<int:question_id>.mp3")

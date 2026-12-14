@@ -9,12 +9,24 @@ configuration format. Such changes are listed under **Changed** or **Removed** w
 
 ## [Unreleased]
 
+### Changed
+
+- Server-side quiz audio ("Generate Audio", CLI `generate-audio`) is off unless `config.yaml` sets
+  `tts.cloud_enabled: true` (ADR 0012). Installs that used it must add that line to keep it.
+
 ### Fixed
 
 - The MCP server reports QuizWeaver's release version (from `pyproject.toml`) instead of a fixed
   `1.0.0`. The README and CLAUDE.md now match the code on migrations, blueprints (including
   `api_v1`), model providers, the tracked Mock `config.yaml` and the report-only security scan, and
   `tests/test_postgresql_compat.py` no longer writes `should_not_use.db` into the repository.
+
+### Security
+
+- Closed the text-to-speech privacy gap (ADR 0012): gTTS requests now pass the same privacy guard
+  as model prompts, fail closed if the roster cannot be read, and never carry a placeholder. A
+  question the guard would change is skipped and named to the teacher instead of being sent or
+  read aloud. New policy tests fail CI if any network speech path bypasses the guard.
 
 ## [0.13.0] - 2026-12-04
 
