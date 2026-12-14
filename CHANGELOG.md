@@ -11,6 +11,10 @@ configuration format. Such changes are listed under **Changed** or **Removed** w
 
 ### Fixed
 
+- The MCP server reports QuizWeaver's release version (from `pyproject.toml`) instead of a fixed
+  `1.0.0`. The README and CLAUDE.md now match the code on migrations, blueprints (including
+  `api_v1`), model providers, the tracked Mock `config.yaml` and the report-only security scan, and
+  `tests/test_postgresql_compat.py` no longer writes `should_not_use.db` into the repository.
 - **Free local routes no longer show a cost in `cost-summary`.** The gateway now passes the cost
   it records in the usage ledger to the cost log, so the cost log no longer prices a free local
   call from the pricing table. Before, `cost-summary` and the daily cost limit counted Ollama calls
